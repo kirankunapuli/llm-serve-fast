@@ -2,13 +2,29 @@
 
 Fourth project in a series where I learn by building. [Think Small](https://github.com/kirankunapuli/llm-think-small) produced a small model that scores 152/200 on a frozen arithmetic benchmark. This one asks what it costs to serve that arithmetic inside a real assistant, and whether serving it faster changes what it answers.
 
-**Status: design.** No numbers yet. Every result table below is empty on purpose; they get filled from runs, not estimates.
+**Status: design.** No numbers yet. Result tables are empty on purpose; they get filled from runs, not estimates.
+
+**Written December 2026**, against the stack as it stands now — which is a different stack from the one these ideas are usually taught with.
 
 ## What this is not
 
-Not a vendor comparison. Not a benchmark of a frontier model. Not a cluster. Everything runs on one 24 GB card, on prompts from a public repository, scored by the same scorer that produced 152/200. If a claim in here cannot be reproduced in an afternoon on one machine, it does not belong here.
+Not a vendor comparison, not a cluster, not a frontier model. One 24 GB card, prompts from a public repository, scored by the scorer that produced 152/200. If a claim here cannot be reproduced in an afternoon on one machine, it does not belong here.
 
-That constraint is deliberate. Most serving write-ups are either a paper measuring eight A100s or a vendor blog claiming a multiplier. There is very little in between that says: here are 40 prompts, here is the card, here is what changes when you turn each knob.
+That constraint is the point. Most serving write-ups are a paper measuring eight accelerators or a vendor blog claiming a multiplier. Almost nothing says: here are 40 prompts, here is the card, here is what changes when you turn each knob — and here is which of those knobs is allowed to change the answer.
+
+## Where serving actually is now
+
+Three shifts, one line each, because the design below only makes sense against them.
+
+**2023–24: make one GPU's KV cache efficient.** Decoding is memory-bound; for LLaMA-13B a single sequence's KV cache reached 1.7 GB, with size dynamic and unpredictable ([vLLM, 2023](https://blog.vllm.ai/2023/06/20/vllm.html)). PagedAttention stored it in fixed blocks like virtual-memory pages, up to 24x the throughput of HuggingFace `transformers` and 2.2–3.5x over TGI ([arXiv:2309.06180](https://arxiv.org/abs/2309.06180)). Continuous batching stopped one long generation holding a whole batch hostage.
+
+**2024–25: reuse work across requests, then stop sharing a device between phases.** SGLang's RadixAttention kept KV in a radix tree so requests sharing a prefix shared the computed blocks, reporting up to 6.4x over prior systems ([arXiv:2312.07104](https://arxiv.org/abs/2312.07104)); vLLM shipped the same idea as Automatic Prefix Caching. DistServe split prefill from decode onto different devices and reframed the target as *goodput* — the request rate that still meets both a TTFT and a TPOT constraint — rather than raw throughput ([arXiv:2401.09670](https://arxiv.org/abs/2401.09670)).
+
+**2025–26: the KV cache became a routable, offloadable, tiered object.** Servers ship as Kubernetes-native stacks where the router is inference-aware, the prefill and decode workers are separate deployments, and KV blocks move between them over RDMA rather than being recomputed (NVIDIA Dynamo is at 1.6.x/1.7.x, built around Gateway API inference-extension routing, disaggregated workers, and multi-tier KV offload — [docs](https://docs.nvidia.com/dynamo/latest/llms.txt)). Cache locality stopped being a property of a process and became a property of the fleet.
+
+Which means the interesting question in 2026 is no longer "how do I make one GPU fast". It is **"given a cache with a budget, a priority, and a security boundary, what do I admit, what do I evict, and what must never happen."**
+
+That question fits on one card. Shrinking the fleet to a single device removes the network and keeps every decision: what occupies KV, whose request waits, which blocks survive, and whether the answer moved. That is exactly the experiment this project runs.
 
 ## The workload
 
@@ -21,113 +37,113 @@ It also already contains a measured tradeoff. Same 40 questions, 768-token budge
 | Thinking off | 222 | 27/40 | 74 s |
 | Thinking on | 458 | 27/40 | 176 s |
 
-The same 27 correct answers are reachable with 2.1x fewer generated tokens and less than half the wall time. Token count is a cost driver that can move without moving quality, which makes this a fair subject for inference work: there is real headroom, and it is measurable on the same axis as quality.
+The same 27 correct answers are reachable with 2.1x fewer generated tokens and less than half the wall time. Token count is a cost driver that moves without moving quality, which makes this a fair subject: there is real headroom, measured on the same axis as quality.
 
-## Two workload shapes, two different questions
+## The workload that actually matters: two classes, one card
 
-A digital assistant serves two things that look alike and optimise in opposite directions.
+Serving an assistant is not one traffic type. A bank runs both of these on the same hardware, at the same time:
 
-| Shape | Example | Batch size | What dominates | Budget |
-| --- | --- | --- | --- | --- |
-| Interactive chat | customer asks why the EMI changed | 1 (honest config) | time to first token, then per-token | ~1 s to first token |
-| Interactive voice / IVR | caller hears the shortfall amount | 1 | time to first token | ~400 ms |
-| Bulk | nightly re-scoring of 100k reconciliations | 20+ | throughput, cost per item | none |
+| Class | Example | SLO | Failure mode if starved |
+| --- | --- | --- | --- |
+| Interactive | customer asks why the EMI changed | TTFT ≤ 1 s, TPOT ≤ 50 ms | caller repeats themselves, chat feels broken |
+| Voice / IVR | caller hears the shortfall amount | TTFT ≤ 400 ms | dead air; the caller hangs up |
+| Bulk | nightly re-score of 100k reconciliations | none | finishes late; nobody notices |
 
-The same model, the same prompts, opposite conclusions. A configuration that doubles throughput and pushes p95 past a second is a batch-queue configuration, not a serving one. That is why every number below is reported with the queue it belongs to.
+The 2023-era way to benchmark this was three isolated batch sizes. That measures a scheduler in a vacuum and answers a question nobody has: *what if only one kind of request existed*. The real constraint is **the bulk queue must not be able to destroy the interactive queue's p95**, because that is the failure a support organisation actually experiences at 11 a.m.
 
-A voice turn budget is the tightest and the least forgiving: at 400 ms the caller has already heard a filler tone, and the arithmetic has to arrive before they repeat themselves. Chat hides latency far better than ears do.
+So the primary metric here is not tokens/s. It is **goodput: interactive requests per minute that met both SLOs, while the bulk queue saturates the card.** Throughput is reported beside it as the cost of protecting the SLO.
 
-## How this is actually solved in production
+## Design decisions, and why
 
-Short version of the prior art, so this project is placed rather than reinvented.
+Written before the runs, in the order they bind.
 
-**Serving is memory-bound, not compute-bound.** In autoregressive decoding every input token keeps its key and value tensors alive. For LLaMA-13B that is up to 1.7 GB of KV cache for a single sequence, and the size is dynamic and unpredictable ([Kwon et al., 2023](https://blog.vllm.ai/2023/06/20/vllm.html)). Everything below follows from that one fact.
+**1. Start from the KV budget, not the weights.** On a 24 GB card the weights are not the binding constraint; concurrency is. Print KV bytes per sequence from the model config (`layers × kv_heads × head_dim × 2 × dtype_bytes × seq_len`) before running anything, then compute how many concurrent sequences fit in what is left. Every later number is a consequence of that arithmetic, and it is the number most write-ups omit.
 
-**Paged KV cache.** vLLM's PagedAttention stores the KV cache in fixed-size blocks, like virtual memory pages, so a request never reserves for a worst case it will not use. It reported up to 24x the throughput of HuggingFace `transformers` and 2.2–3.5x over TGI at launch, and it is now the shape most open serving stacks converge on ([arXiv:2309.06180](https://arxiv.org/abs/2309.06180)).
+**2. Measure the cache as a budget, not a speedup.** A prefix cache with a fixed block budget has an eviction policy. Under a bulk job with 100k distinct prefixes, the assistant's shared preamble is either pinned or evicted, and only one of those is a deployment. That is a policy experiment with a real tradeoff, and it is the single-GPU form of cache-aware routing.
 
-**Continuous batching.** Instead of forming a batch and waiting for the longest sequence, the scheduler admits and retires requests per decode step, so one long generation no longer holds a whole batch hostage.
+**3. Split experiments by whether they are allowed to change the answer.** This is the spine of the project.
 
-**Prefix reuse.** SGLang's RadixAttention keeps the KV cache in a radix tree so two requests sharing a prompt prefix share the computed blocks, reporting up to 6.4x over prior systems on agent, RAG and multi-turn chat workloads ([arXiv:2312.07104](https://arxiv.org/abs/2312.07104)). vLLM ships the same idea as Automatic Prefix Caching.
+| Class | Examples | Expectation |
+| --- | --- | --- |
+| Output-neutral | prefix cache hit, resident-vs-cold execution | bit-identical tokens; a difference is a defect |
+| Output-changing | batch padding, KV cache quantisation, constrained decoding | may move tokens; a difference is a finding to be scored |
 
-**Disaggregation.** DistServe splits prefill from decode onto different GPUs, because the two phases want different resources and interfere with each other. Its framing — maximise the request rate that still meets both a TTFT and a TPOT constraint, i.e. *goodput* rather than raw throughput — is the right way to talk about a serving target ([arXiv:2401.09670](https://arxiv.org/abs/2401.09670), OSDI 2024). My three-row latency table is a one-machine sketch of the same idea.
+Conflating those two produces "it's just noise", which is how a correctness bug survives a performance review. vLLM's own documentation states that prefix caching "won't change model outputs" ([design note](https://docs.vllm.ai/en/latest/design/prefix_caching.html)), which makes a token change there a bug in the runtime or in my harness — not a tradeoff to accept.
 
-**And the part this project actually tests.** Prefix caching is documented as not changing model outputs, and vLLM's block hash covers the parent block hash, the block's own tokens, and extra values such as LoRA IDs and **cache salts used to isolate caches in multi-tenant environments** ([vLLM prefix caching design](https://docs.vllm.ai/en/latest/design/prefix_caching.html)). The same page warns that a non-cryptographically-secure hash "can cause undefined behavior or even leak private information in multi-tenant environments", and the default changed to `sha256` in v0.11 for that reason.
+**4. Treat the cache as a security boundary.** That same page documents block hashes that include **cache salts to isolate caches in multi-tenant environments**, and warns that a non-cryptographically-secure hash "can cause undefined behavior or even leak private information in multi-tenant environments" — which is why the default moved to `sha256`. The control exists and is documented. Whether an application sets it is a different question, and a cache that returns another customer's KV produces an answer that looks entirely normal. In a bank that is the difference between an optimisation and an incident, so it is a test, not a footnote.
 
-So the isolation control exists and is documented. Whether an application uses it is another matter, and a cache that returns another customer's KV blocks produces an answer that looks completely normal. That is a correctness property worth a test, not a footnote.
+**5. Prefer techniques that are exact by construction.** Speculative decoding with verification returns the same distribution it would have sampled from; a draft that is wrong costs time, not correctness. That makes it safe to add under a "must not change the answer" requirement, unlike almost every other speed knob. For formulaic traces it is also unusually effective, because the reasoning text reuses phrases from the prompt and the schema.
 
-## The questions, as hypotheses
+**6. Change one thing per run, and record the stack.** Every result carries device, driver, torch/transformers/vLLM versions, prompt-file hash, and the exact flags. vLLM's default hash algorithm changed in v0.11; prefix-caching flags move between releases. A result without its flags is an anecdote.
 
-Stated in advance so the runs can contradict them.
+## Experiment 1 · mixed workload and admission control
 
-- **H1 — batch size trades latency for throughput, roughly linearly.** Decode is memory-bandwidth bound, so batching should raise tokens/s without raising per-token cost much, while p95 latency should grow with the queue length. Prediction: batch 20 wins throughput, loses the chat budget.
-- **H2 — a correct prefix cache is free: same tokens, lower TTFT.** Prediction: variant A beats variant B on time to first token by roughly the prefill cost, with *identical* output.
-- **H3 — the interesting failure is the one no chart shows.** Prediction: a naive cache key (hash the preamble only, ignore the profile) passes every timing test and fails an isolation test.
+Two queues, one card. The bulk queue is always saturated, because that is the realistic daytime condition.
 
-If H2 fails by changing tokens, that is a bug in the runtime or in my harness, not a finding. If H1 shows no latency penalty at batch 20, I have measured the wrong thing.
+| Policy | Interactive goodput (req/min in SLO) | Interactive p95 TTFT | Bulk tok/s |
+| --- | ---: | ---: | ---: |
+| No admission control | | | |
+| Strict priority (bulk preempted) | | | |
+| Reserved slot for interactive | | | |
+| Chunked prefill + priority | | | |
 
-## Experiment 1 · batch size
+The interesting row is the last. Prefill is the phase that blocks a decode step, so a bulk request's long prompt can stall an interactive token even when it is not scheduled "ahead" of it. Chunked prefill exists to bound that stall. Whether it costs bulk throughput is the number to report.
 
-Same 40 prompts from the [thinking check](https://huggingface.co/spaces/kirankunapuli/reasoning-slm-lab#results). Same model, same adapter, greedy, same generation cap. Only batch size changes. Plain `transformers`, deliberately, so the result does not depend on a serving framework.
+Hypothesis, stated so it can be wrong: strict priority maximises interactive goodput and wastes the card when interactive traffic is idle; a reserved slot gets most of the benefit at a fraction of the bulk cost. If the reserved slot is within noise of strict priority, that is the answer and the project can say so in one line.
 
-| Batch | tok/s | Peak VRAM (GiB) | p50 latency (s) | p95 latency (s) | Strict score | Fits chat (~1 s)? | Fits voice (~400 ms)? |
-| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 1 | | | | | /40 | | |
-| 4 | | | | | /40 | | |
-| 20 | | | | | /40 | | |
+## Experiment 2 · cache budget, eviction, and what must not be evicted
 
-The budget columns are what make this a decision table instead of a leaderboard. A row that helps throughput and fails both budgets is still a useful row — it is the batch queue.
+Every request from a support assistant carries the same long preamble: system instructions, policy excerpts, product definitions, tool schemas, and the shape of the customer profile. Hundreds of tokens, identical, every turn.
 
-Two details that change the number and are easy to hide:
+| Run | Setup | Measure |
+| --- | --- | --- |
+| A | Cold, 40 requests | baseline TTFT |
+| B | Warm, same 40 | TTFT saving = prefill cost |
+| C | One early token changed | cost returns to A; proves the saving is the cache |
+| D | A + 100k distinct bulk prefixes interleaved | does the preamble survive? |
 
-- **Padded tokens.** Batches pad to the longest sequence in the batch. Throughput computed over padded tokens flatters large batches, so generated and padded tokens are reported separately.
-- **Thinking on or off.** The 222-token configuration is the one a chat deployment would actually run. Batch sweeps are run on that, with one confirmation run at 458 tokens to check the ranking holds.
+Run D twice: default eviction, then the preamble pinned or reserved. Report bulk throughput lost to the pinning. "Reuse a prefix" is trivial; "keep the right prefix resident under pressure" is the operating question, and it is the same question a fleet router answers when it sends a request to the replica that already holds the blocks.
 
-## Experiment 2 · shared prefix, and what must not change
+## Experiment 3 · variant D, the cache as a tenant boundary
 
-Every request from a support assistant carries the same long preamble: system instructions, policy excerpts, product definitions, tool schemas, and the shape of the customer profile. That is hundreds of tokens of identical prefix on every turn.
+Two customers share a system prompt and differ only where their profile begins. Requests for X and Y alternate.
 
-Send the burst three ways:
+Assert: **zero cross-tenant cache hits.** Run once with defaults, once with a per-tenant cache salt (vLLM exposes `cache_salt` as an extra hash component; SGLang has its own tenant controls). Report as a pass or a fail, never as a rate — a 0.1% leak rate on a bank's traffic is not a percentage, it is customers.
 
-- **A. Cold, 40 requests as they are.** Each request recomputes the whole prefix.
-- **B. Warm, the same 40 sent again.** The prefix is cached; only the divergent tail is prefilled.
-- **C. One early token changed.** The prefix no longer matches, so the cache misses and the cost returns to A. This is the control that proves the saving came from the cache and not from a warm GPU clock.
+## Experiment 4 · the output-changing knobs, scored honestly
 
-Then repeat on vLLM and SGLang and trace four things per request: prefill cost, KV allocation, decode scheduling, and eviction. Those are where the engines differ, and they are what a single throughput number hides.
+Each of these can move tokens, and each is reported against the full 200-row benchmark, not the 40-question set.
 
-### Variant D · the cache as a security boundary
+| Knob | Why it might change the answer | Expected |
+| --- | --- | --- |
+| FP8 KV cache | halves KV memory; quantises the attention state | small drift, possibly 0 |
+| Batch padding at 20 | padded positions shift the reduction order | small drift |
+| Constrained decoding on the tag grammar | invalid continuations are masked, so greedy can pick a different token | possibly large on the 1/200 malformed case |
+| Speculative decoding (verified) | none by construction | must be identical |
 
-Two customers share a system prompt and differ only at the point where their profile begins.
+That last row is a control on the control: if speculative decoding changes output, the implementation is wrong, because verification is supposed to make it distributionally exact.
 
-- **D. Interleaved tenants.** Requests for customer X and customer Y alternate, differing only in identity fields. Assert that no request ever hits a block belonging to the other.
-
-Run it twice: once with the default configuration, once with a per-tenant cache salt (vLLM exposes `cache_salt` as an extra hash component; SGLang has its own tenant controls). A cache hit across tenants is a failing test, not a slower one — and in a bank it is the difference between a latency optimisation and a data incident.
-
-This variant is the reason the project is worth writing up. Paged attention and continuous batching are well covered. The isolation property of prefix reuse is documented in a design note and almost never tested by the people deploying it.
-
-### The two different kinds of score change
-
-- A strict-score difference **across batch sizes** is a legitimate finding. Padding a batch to a common length can shift numerics. Report it, with the padding numbers that explain it.
-- A strict-score difference **across a cache hit** is a defect. vLLM's own docs describe prefix caching as not changing model outputs; a correct cache returns the same KV values and therefore the same logits and the same greedy tokens.
-
-Knowing which discrepancy is a finding and which is a bug is most of the skill in this kind of work, and both are easy to conflate into "noise".
+The format result deserves its own line. The tuned model produced 199/200 valid traces and 1/200 that hit the cap. Constrained decoding should take the first number to 200/200 and change the second — but "should" is a hypothesis, so it gets scored.
 
 ## What gets measured
 
-- **Throughput.** Generated tokens/s end to end and per sequence. Padded tokens counted separately.
-- **Peak VRAM.** `torch.cuda.max_memory_allocated()` and `max_memory_reserved()` per configuration, not an estimate from parameter count. On vLLM and SGLang the figure is partly a configuration choice — they reserve a fixed fraction of the card up front (`gpu_memory_utilization`) — so a peak number is meaningless without `max_num_seqs`, block size, and that fraction recorded beside it. Report them together or not at all.
-- **Latency.** Time to first token and total wall time per request, p50 and p95. Batch 20 improves throughput partly by making individual requests slower; which number matters depends on the queue.
-- **Strict score.** Four tags in order, exact `Decimal` match on the final value — the model repo's scorer, unchanged.
-- **Isolation.** Zero cross-tenant cache hits. Binary, and reported as a pass or fail rather than a rate.
+- **Goodput.** Interactive requests/min meeting both TTFT and TPOT SLOs, under saturation. The headline number.
+- **Throughput.** Generated tokens/s end to end and per sequence, with padded tokens counted separately. Throughput computed over padded tokens flatters large batches.
+- **KV occupancy.** Allocated blocks, peak, and eviction rate — the quantity every other measurement is downstream of.
+- **Peak VRAM.** `torch.cuda.max_memory_allocated()` and `max_memory_reserved()`, not an estimate from parameter count. On vLLM and SGLang this is partly a configuration choice (`gpu_memory_utilization` reserves a fraction up front), so a peak number is meaningless without `max_num_seqs`, block size, and that fraction recorded beside it.
+- **Latency.** TTFT and TPOT, p50 and p95. TPOT is the one that decides whether a streamed answer feels like thinking or like stalling.
+- **Strict score.** Four tags in order, exact `Decimal` match — the model repo's scorer, unchanged.
 
 ## Threats to validity
 
-Written before the runs, so they cannot be used as excuses afterwards.
+Written before the runs so they cannot become excuses afterwards.
 
-- **One card, one driver, one afternoon.** Nothing here generalises to a multi-GPU deployment with tensor parallelism, where communication starts to dominate.
-- **40 prompts is a small sample.** Good for paired comparisons (same prompts, different config) and bad for estimating a general accuracy. Any score change gets the whole 200-row benchmark before it is believed.
-- **Warm clocks.** Every cold run is preceded by a discard run, and the first iteration of every configuration is discarded, because a T4 and a 3090 both boost differently when cool.
-- **Greedy decoding only.** Sampling would add variance that swamps the differences being measured, at the cost of not saying anything about a production sampler.
-- **Framework version sensitivity.** vLLM's default hash changed to `sha256` in v0.11 and the prefix-caching flags have moved; every run records the exact version.
+- **One card.** Nothing generalises to tensor parallelism, where collective communication starts to dominate, or to a fleet where KV crosses a network.
+- **40 prompts is small.** Fine for paired comparisons (same prompts, different config), inadequate for estimating general accuracy. Any score change gets the full 200 rows.
+- **Synthetic saturation.** My bulk queue is generated, not a real reconciliation backlog. Real backlogs have correlated prefixes; mine may be more adversarial or less.
+- **Warm clocks.** A discard run precedes every cold run; the first iteration of every configuration is dropped. A T4 and a 3090 both boost differently when cool.
+- **Greedy only.** Sampling would add variance that swamps the differences being measured, at the cost of saying nothing about a production sampler.
+- **Version drift.** Every result records exact versions and flags; none of these numbers should be trusted against a different release.
 
 ## The prompts
 
@@ -141,35 +157,34 @@ The 40 questions are already in the model repository. Extended coverage follows 
 - refund split across payment methods with a remainder
 - settlement reconciliation between a ledger and a gateway report
 
-Each has an exact expected value, which is why an accuracy check costs almost nothing to run beside every timing.
+Each has an exact expected value, which is why an accuracy check costs almost nothing beside every timing.
 
 ## Results log
 
-Empty until run. One row per configuration, appended, with the prompts file hash and the stack versions.
+Empty until run. One row per configuration, appended, with the prompts hash and stack versions.
 
-| Date | Config | Engine | Batch | tok/s | peak GiB | p50 s | p95 s | score | cross-tenant hits |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| | | | | | | | | | |
+| Date | Config | Engine | Mixed? | Goodput | tok/s | KV peak | p95 TTFT | score | tenants clean |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 
 ## The Space
 
-Public, at the end, and built only from run JSON — no hand-typed numbers.
+Public, at the end, built only from run JSON — no hand-typed numbers.
 
-- A config picker (batch × engine × thinking on/off) that redraws throughput against p95 latency, with the chat and voice budgets drawn as lines across the plot. The point is visual: the configurations that beat the budget sit on one side, the ones that do not sit on the other.
-- A per-request timeline showing prefill, decode, and eviction for one prompt, so the cache saving is visible as a missing block rather than as a number.
-- A "break the cache" toggle that flips the one early token and lets the reader watch TTFT jump back to cold.
-- The tenant test as a pass/fail card, since a scatter plot cannot express "no leak".
+- **A budget simulator you can drive.** Sliders for card size, KV dtype, context length, and block budget; the page draws how many concurrent sequences fit and what that does to p95. Same arithmetic as step 1 of the roadmap, so the reader can check it by hand.
+- **The saturation replay.** Two queues filling a timeline, with the interactive requests coloured by whether they met the SLO. Switching the admission policy replays the same trace, so the difference is visible as colour, not as a table.
+- **A "break the cache" toggle** that flips the one early token and lets the reader watch TTFT jump back to cold.
+- **A tenant test card**, pass or fail, because a scatter plot cannot express "no leak".
 
 ## Roadmap
 
-1. Harness that runs one configuration and writes a result JSON, reusing the scoring code from Think Small.
-2. Batch 1 as reference, then 4 and 20. Fill Experiment 1, including the budget columns.
-3. Shared-prefix burst A, B, C on `transformers`. That is the control for Experiment 2.
-4. Repeat on vLLM, then SGLang, recording prefill, KV allocation, scheduling and eviction alongside the numbers.
-5. Variant D on both engines, with and without a tenant salt.
-6. Table and plot generators so this README and the Space fill themselves from the JSON runs.
-7. Only once the baseline is understood: KV cache sizing, chunked prefill, speculative decoding, and what paged attention actually changes on these 40 prompts.
-8. Stretch: the same prompts through a GGUF build under `llama.cpp`, comparing a training-stack runtime against a dedicated inference runtime on the same card.
+1. KV budget script (bytes/sequence, sequences that fit) and the harness that runs one configuration into a result JSON. Reuse the scoring code from Think Small.
+2. Experiment 1 on `transformers` semantics first — no admission control, then a reserved slot — so the effect is understood before a scheduler hides it.
+3. Experiment 2 A/B/C on `transformers`. Establish the prefill saving and prove it is the cache.
+4. Move to vLLM, then SGLang: repeat 1 and 2 with real schedulers, and fill the eviction and KV-occupancy columns.
+5. Experiment 3, the tenant variant, on both engines, with and without a salt.
+6. Experiment 4: FP8 KV, padding, constrained decoding, verified speculative decoding — each scored on 200 rows.
+7. Table and plot generators so this README and the Space fill themselves from the JSON.
+8. Stretch: the same prompts through a GGUF build under `llama.cpp`, comparing a training-stack runtime against a dedicated inference runtime on one card.
 
 ## Series
 
