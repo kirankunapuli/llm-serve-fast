@@ -17,9 +17,10 @@ The same 27 correct answers are available at 2.1x fewer generated tokens and les
 
 That makes this a good subject for inference work: the quality metric is already honest, the token counts are already measured, and the answers are exactly checkable.
 
-## The experiment
+## Experiment 1 · batch size
 
-Same 40 prompts from the [thinking check](https://huggingface.co/spaces/kirankunapuli/reasoning-slm-lab#results). Same model, same adapter, greedy decoding, same generation cap. Only the batch size changes.
+Same 40 prompts from the [thinking check](https://huggingface.co/spaces/kirankunapuli/reasoning-slm-lab#results).
+Same model, same adapter, greedy decoding, same generation cap. Only the batch size changes.
 
 | Batch | Throughput (tok/s) | Peak VRAM | p50 latency | p95 latency | Strict score |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -27,10 +28,39 @@ Same 40 prompts from the [thinking check](https://huggingface.co/spaces/kirankun
 | 4 | TBD | TBD | TBD | TBD | /40 |
 | 20 | TBD | TBD | TBD | TBD | /40 |
 
+This is the baseline, and it is deliberately runnable in plain transformers so the numbers do not
+depend on a serving framework.
+
+## Experiment 2 · shared prefix, and what it should not change
+
+The second experiment is what motivates an actual inference engine.
+
+The 40 prompts share a system message and a template, so they share a long token prefix. Send the
+burst twice:
+
+- **A.** All 40 prompts as they are.
+- **B.** The same 40 with one early token changed, so the prefix no longer matches.
+
+Compare time to first token and total time between A and B. The gap is the prefix cache doing its
+job. Then do the same on vLLM and SGLang, whose hashed KV blocks and radix-tree matching reuse the
+computed prefix rather than recomputing it.
+
+Four things to trace per request: prefill cost, KV allocation, decode scheduling, and eviction.
+Those four are where the engines differ, and they are what a throughput number hides.
+
+**The claim to test.** A prefix cache that is correct must produce *bit-identical* output to a cold
+run: same KV values, same logits, same greedy tokens. Any accuracy difference between A and B is a
+bug, not a tradeoff.
+
+That is a sharper claim than it sounds, and it is the opposite of Experiment 1. Padding a batch to
+a common length genuinely can change numerics, so a strict-score change across batch sizes is a
+finding to report. A strict-score change across a cache hit is a defect to report. Knowing which is
+which is most of the skill.
+
 ## What gets measured
 
 - **Throughput.** Generated tokens per second end to end, and per sequence. Padded tokens counted separately, because reporting throughput on padded batches flatters the large batch sizes.
-- **Peak VRAM.** `torch.cuda.max_memory_allocated()` and `max_memory_reserved()` per configuration, not an estimate from parameter count.
+- **Peak VRAM.** `torch.cuda.max_memory_allocated()` and `max_memory_reserved()` per configuration, not an estimate from parameter count. On vLLM and SGLang the figure is partly a configuration choice: they reserve a fixed fraction of the card up front (`gpu_memory_utilization`), so a peak-VRAM number is meaningless without `max_num_seqs`, block size, and that fraction recorded beside it. Report them together or not at all.
 - **Latency.** Wall time per request, reported as p50 and p95. Batch 20 improves throughput by making individual requests slower; the number that matters depends on which one you are optimising.
 - **Strict score.** The same scorer the model repo uses: four tags in order, exact `Decimal` match on the final value. Run it on every configuration.
 
@@ -47,15 +77,18 @@ So the expected finding is: batch 20 wins on tokens per second, loses on latency
 - One configuration per run, written to JSON with device name, driver, torch and transformers versions, and the exact prompt file hash.
 - Same prompts, same order, same cap, greedy, no sampling.
 - Score before comparing speeds. A run that is faster and wrong is a failed run, not a fast one.
+- For a prefix-cache run, expect the same score. If it differs, stop and treat it as a correctness bug before looking at the timings.
 - Report padded tokens, unpadded tokens, and padding ratio for every batch size.
 
 ## Roadmap
 
-1. A harness that runs one batch size and writes a result JSON, reusing the scoring code from Think Small.
-2. Batch 1 as the reference point, then 4 and 20.
-3. A small table generator so the README fills itself from the JSON runs.
-4. Then, only if the baseline is understood: KV cache sizing, continuous batching, and what a paged attention implementation changes on the same 40 prompts.
-5. Optional stretch: the same prompts through a GGUF build under `llama.cpp`, to compare a Python training-stack runtime against a dedicated inference runtime.
+1. A harness that runs one configuration and writes a result JSON, reusing the scoring code from Think Small.
+2. Batch 1 as the reference point, then 4 and 20. That is Experiment 1.
+3. The shared-prefix burst, A and B, on the transformers runtime. That is the control for Experiment 2.
+4. The same two bursts on vLLM, then SGLang, recording prefill, KV allocation, scheduling and eviction alongside the numbers.
+5. A small table generator so the README fills itself from the JSON runs.
+6. Then, only if the baseline is understood: KV cache sizing, continuous batching, and what paged attention changes on these 40 prompts.
+7. Optional stretch: the same prompts through a GGUF build under `llama.cpp`, to compare a Python training-stack runtime against a dedicated inference runtime.
 
 ## Series
 
