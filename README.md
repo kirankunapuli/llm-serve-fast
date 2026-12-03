@@ -189,7 +189,7 @@ vLLM absorbed 93.6 bulk tokens/s while interactive goodput stayed flat at 26.3/m
 
 ## Interactive lab and reproducible evidence
 
-The first Space is private. Its benchmark and simulation results are rendered from generated JSON.
+The Space renders its benchmark and simulation results from the generated JSON tracked beside it.
 
 - **A budget simulator you can drive.** Sliders for card size, KV dtype, context length, and block budget; the page draws how many concurrent sequences fit and what that does to p95. Same arithmetic as step 1 of the roadmap, so the reader can check it by hand.
 - **The saturation replay.** Two queues filling a timeline, with the interactive requests coloured by whether they met the SLO. Switching the admission policy replays the same trace, so the difference is visible as colour, not as a table.
