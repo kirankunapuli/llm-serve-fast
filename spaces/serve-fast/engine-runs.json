@@ -1,0 +1,78 @@
+[
+  {
+    "n": 8,
+    "ttft": {
+      "p50_ms": 107.76328700012527,
+      "p95_ms": 140.60200199946848
+    },
+    "tpot": {
+      "p50_ms": 39.69551024089632,
+      "p95_ms": 40.815054185479255
+    },
+    "strict_success": 7,
+    "interactive_goodput_per_min": 26.51544441163127,
+    "bulk_completion_tokens_per_second": 0.0,
+    "label": "vllm-triton-idle",
+    "file": "engine-vllm-triton-idle.json",
+    "engine": "vllm 0.34.0 --enforce-eager --enable-prefix-caching --attention-backend TRITON_ATTN ",
+    "bulk_workers": 0,
+    "max_new_tokens": 768
+  },
+  {
+    "n": 8,
+    "ttft": {
+      "p50_ms": 86.44924949976485,
+      "p95_ms": 125.09000599948195
+    },
+    "tpot": {
+      "p50_ms": 37.06442764624794,
+      "p95_ms": 37.23584768686859
+    },
+    "strict_success": 7,
+    "interactive_goodput_per_min": 26.319533414325722,
+    "bulk_completion_tokens_per_second": 93.59884070469586,
+    "label": "vllm-triton-mixed",
+    "file": "engine-vllm-triton-mixed.json",
+    "engine": "vllm 0.34.0 --enforce-eager --enable-prefix-caching --attention-backend TRITON_ATTN ",
+    "bulk_workers": 4,
+    "max_new_tokens": 768
+  },
+  {
+    "n": 8,
+    "ttft": {
+      "p50_ms": 156.68438250031613,
+      "p95_ms": 965.8214159999261
+    },
+    "tpot": {
+      "p50_ms": 52.15476479771189,
+      "p95_ms": 56.88345590853836
+    },
+    "strict_success": 7,
+    "interactive_goodput_per_min": 2.501253050030811,
+    "bulk_completion_tokens_per_second": 0.0,
+    "label": "sglang-triton-idle",
+    "file": "engine-sglang-triton-idle.json",
+    "engine": "sglang 1.0.0 --disable-decode-cuda-graph --disable-prefill-cuda-graph --attention-backend triton --sampling-backend pytorch ",
+    "bulk_workers": 0,
+    "max_new_tokens": 768
+  },
+  {
+    "n": 8,
+    "ttft": {
+      "p50_ms": 165.23605450038303,
+      "p95_ms": 3176.730177000536
+    },
+    "tpot": {
+      "p50_ms": 58.21775008653323,
+      "p95_ms": 61.03209945454044
+    },
+    "strict_success": 7,
+    "interactive_goodput_per_min": 0.0,
+    "bulk_completion_tokens_per_second": 55.617387526480925,
+    "label": "sglang-triton-mixed",
+    "file": "engine-sglang-triton-mixed.json",
+    "engine": "sglang 1.0.0 --disable-decode-cuda-graph --disable-prefill-cuda-graph --attention-backend triton --sampling-backend pytorch ",
+    "bulk_workers": 4,
+    "max_new_tokens": 768
+  }
+]

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serve Fast · LLM inference engineering | Kiran Kunapuli</title>
+<meta name="description" content="A hands-on LLM inference lab on one RTX 3090. Follow prefill, decode, KV cache and scheduling through reproducible experiments with Think Small.">
+<link rel="stylesheet" href="style.css">
+<script defer src="theme.js"></script>
+<script defer src="lab.js"></script>
+</head>
+<body>
+<header class="site-header wrap"><strong>Serve Fast</strong><nav><a href="#token-path">Token path</a> · <a href="#queue">Scheduler</a> · <a href="#engines">Engine lab</a> · <a href="#roles">Role map</a></nav><button id="theme">Dark mode</button></header>
+<main class="wrap">
+<header class="paper-intro">
+<h1>Engineering LLM inference on one GPU</h1>
+<p class="author">Kiran Kunapuli · Independent engineering project</p>
+<p>A support assistant and a bulk reconciliation job share one RTX 3090. Follow one request from arrival to the last streamed token, then see how the KV budget and the scheduler change who waits. The same Think Small arithmetic scorer checks whether the answer survives the change.</p>
+<div class="grid" id="metrics"></div>
+<p role="status" id="status"></p>
+</header>
+<section id="token-path">
+<h2>From prompt to streamed token</h2>
+<figure class="diagram">
+<figcaption>Where to look when latency changes</figcaption>
+<ol class="flow">
+<li><b>Admission</b><span>Queue wait and batch eligibility</span></li>
+<li><b>Prefill</b><span>Process the prompt and populate KV</span></li>
+<li><b>Decode</b><span>Advance active sequences in steps</span></li>
+<li><b>Stream and score</b><span>Time visible output and validate the answer</span></li>
+</ol>
+</figure>
+<p><strong>TTFT</strong> measures time to the first visible token. <strong>TPOT</strong> measures how quickly output follows. <strong>Goodput</strong> counts requests that meet both latency targets. Use throughput alongside goodput to see the bulk cost of keeping the interactive queue responsive.</p>
+</section>
+<section id="budget">
+<h2>Budget KV memory before raising concurrency</h2>
+<p>Estimate bytes of retained keys and values from the Gemma 4 text configuration and block size. The estimate excludes allocator overhead and temporary tensors.</p>
+<div class="controls">
+<label>Card (GiB)<input id="card" type="number" min="1" max="192" value="24"></label>
+<label>Weights and overhead (GiB)<input id="reserve" type="number" min="0" max="191" value="12"></label>
+<label>Context tokens<input id="context" type="number" min="1" max="262144" value="4096"></label>
+<label>KV dtype<select id="dtype"><option value="2">BF16</option><option value="1">FP8</option><option value="4">FP32</option></select></label>
+<label>Tokens/block<select id="block"><option>16</option><option>32</option><option>64</option></select></label>
+</div>
+<p><output id="budget-result" aria-live="polite"></output></p>
+</section>
+<section id="queue">
+<h2>When bulk prefill stalls an interactive answer</h2>
+<p>Simulation. Replay the same arrivals with 1 s to first token and 50 ms per output token as the interactive targets. Each line runs from arrival to completion, with a marker at the first token.</p>
+<details class="card"><summary>Try to explain the reservation result</summary><p>Compare the reserved-slot and strict-priority rows. Both achieve the same simulated goodput. Strict priority lowers p95 first-token latency by preempting bulk work. A reserved slot gives interactive arrivals capacity while leaving the already admitted bulk requests running. Compare bulk throughput to see the cost of the policy.</p></details>
+<div class="table-wrap"><table><caption>Scheduling policies on the same simulated arrival trace</caption>
+<thead><tr><th scope="col">Policy</th><th scope="col">In-SLO requests/min</th><th scope="col">p95 TTFT (ms)</th><th scope="col">Bulk tokens/s</th></tr></thead><tbody id="policies"></tbody>
+</table></div>
+<p><label>Replay policy <select id="policy"><option value="fifo">FIFO</option><option value="priority">Strict priority</option><option value="reserved" selected>Reserved slot</option><option value="chunked">Chunked prefill + priority</option></select></label></p>
+<figure style="margin:0"><figcaption id="timeline-caption"></figcaption><div id="timeline" aria-hidden="true"></div></figure>
+</section>
+<section id="cache">
+<h2>When prefix reuse saves prefill work</h2>
+<p>Simulation. Compare ordinary eviction with one reserved preamble block under 100,000 distinct bulk prefixes. Changing an early token makes this synthetic cache lookup cold.</p>
+<div class="controls"><label><span><input type="checkbox" id="pin"> Reserve the preamble block</span></label><label><span><input type="checkbox" id="mutate"> Change an early token</span></label></div>
+<p><output id="cache-result" aria-live="polite"></output></p>
+<h3>Prefix reuse on the RTX 3090</h3>
+<p id="prefix-summary">GPU prefix evidence is pending.</p>
+</section>
+<section id="gpu">
+<h2>Serial Transformers baseline</h2>
+<p id="gpu-summary">Loading run evidence.</p>
+<div id="response-inspector" class="card" hidden>
+<h3>Inspect an answer against the strict scorer</h3>
+<label>Benchmark case <select id="response-case"></select></label>
+<p id="response-question"></p>
+<p id="response-score" class="numbers"></p>
+<pre id="response-text"></pre>
+</div>
+<p>The harness uses greedy decoding and the original Think Small strict scorer. The mixed-workload policies and cache eviction shown above are simulations. Multi-engine scheduling, tenant isolation, and output-changing configurations require separate engine runs.</p>
+</section>
+<section id="engines">
+<h2>Replay the experiment in vLLM and SGLang</h2>
+<p>The shared streaming client sends the same rendered prompts to both engines. Compare idle and mixed traffic before changing the scheduling budget. Record the backend and flags for each run, and score every interactive response.</p>
+<div class="grid">
+<article class="card"><h3>vLLM</h3><p>Observe continuous batching, chunked prefill, and prefix-cache counters. Compare first-come-first-served and priority on the same arrivals.</p></article>
+<article class="card"><h3>SGLang</h3><p>Replay the same load and inspect RadixAttention, which organizes shared prefix state in a radix tree.</p></article>
+<article class="card"><h3>Correctness</h3><p>Use strict format and arithmetic scoring alongside latency. Matching text from different HTTP servers alone does not establish token-ID parity.</p></article>
+</div>
+<div id="engine-runs" aria-live="polite"></div>
+<p>Initial engine runs use eight interactive prompts. At that sample size p95 is the slowest observed request. Use repeated runs and a larger arrival trace to establish a stable tail-latency result.</p>
+<p><a href="workbook.md">Open the experiment workbook</a></p>
+</section>
+<section id="roles">
+<h2>How this maps to inference engineering jobs</h2>
+<div class="table-wrap"><table>
+<caption>Examples from employer postings reviewed December 3, 2026</caption>
+<thead><tr><th scope="col">Role</th><th scope="col">Evidence to discuss from the lab</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://openai.com/careers/search/?c=applied-ai-engineering">Applied AI engineering</a></th><td>Reusing a product-level scorer when changing the serving engine.</td></tr>
+<tr><th scope="row"><a href="https://job-boards.greenhouse.io/anthropic/jobs/5224564008">Inference systems performance</a></th><td>Separating queue, prefill, and decode effects when investigating a tail-latency regression.</td></tr>
+<tr><th scope="row"><a href="https://job-boards.greenhouse.io/anthropic/jobs/5418323008">Inference engine performance</a></th><td>Explaining how batch scheduling, cache residency, and memory capacity interact.</td></tr>
+<tr><th scope="row"><a href="https://openai.com/careers/software-engineer-gpt-infrastructure-san-francisco/">Inference infrastructure</a></th><td>Capturing a reproducible workload, engine configuration, and correctness gate.</td></tr>
+</tbody></table></div>
+</section>
+</main>
+<footer class="wrap"><a href="simulation.json">Simulation data and assumptions</a> · <a href="model-config.json">KV model config</a><span id="run-link"></span></footer>
+</body>
+</html>

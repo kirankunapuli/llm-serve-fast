@@ -1,0 +1,1079 @@
+{
+  "source": "discrete_event_simulation",
+  "assumptions": {
+    "horizon_ms": 8000,
+    "slots": 4,
+    "interactive_prefill_ms": 48,
+    "bulk_prefill_ms": 120,
+    "chunk_ms": 12,
+    "bulk_prefixes": 100000
+  },
+  "policies": {
+    "fifo": {
+      "interactive": [
+        {
+          "arrival_ms": 10,
+          "first_token_ms": 1113,
+          "complete_ms": 1392,
+          "ttft_ms": 1103,
+          "tpot_ms": 9.0,
+          "in_slo": false
+        },
+        {
+          "arrival_ms": 261,
+          "first_token_ms": 1113,
+          "complete_ms": 1392,
+          "ttft_ms": 852,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 512,
+          "first_token_ms": 1113,
+          "complete_ms": 1392,
+          "ttft_ms": 601,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 763,
+          "first_token_ms": 1113,
+          "complete_ms": 1392,
+          "ttft_ms": 350,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1014,
+          "first_token_ms": 1737,
+          "complete_ms": 2016,
+          "ttft_ms": 723,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1265,
+          "first_token_ms": 1737,
+          "complete_ms": 2016,
+          "ttft_ms": 472,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1516,
+          "first_token_ms": 2121,
+          "complete_ms": 2568,
+          "ttft_ms": 605,
+          "tpot_ms": 14.419354838709678,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1767,
+          "first_token_ms": 2121,
+          "complete_ms": 2568,
+          "ttft_ms": 354,
+          "tpot_ms": 14.419354838709678,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2018,
+          "first_token_ms": 2433,
+          "complete_ms": 2808,
+          "ttft_ms": 415,
+          "tpot_ms": 12.096774193548388,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2269,
+          "first_token_ms": 2673,
+          "complete_ms": 3000,
+          "ttft_ms": 404,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2520,
+          "first_token_ms": 2673,
+          "complete_ms": 3000,
+          "ttft_ms": 153,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2771,
+          "first_token_ms": 2865,
+          "complete_ms": 3504,
+          "ttft_ms": 94,
+          "tpot_ms": 20.612903225806452,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3022,
+          "first_token_ms": 3561,
+          "complete_ms": 3840,
+          "ttft_ms": 539,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3273,
+          "first_token_ms": 4113,
+          "complete_ms": 4392,
+          "ttft_ms": 840,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3524,
+          "first_token_ms": 4113,
+          "complete_ms": 4392,
+          "ttft_ms": 589,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3775,
+          "first_token_ms": 4113,
+          "complete_ms": 4392,
+          "ttft_ms": 338,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4026,
+          "first_token_ms": 4617,
+          "complete_ms": 4944,
+          "ttft_ms": 591,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4277,
+          "first_token_ms": 4617,
+          "complete_ms": 4944,
+          "ttft_ms": 340,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4528,
+          "first_token_ms": 4809,
+          "complete_ms": 5256,
+          "ttft_ms": 281,
+          "tpot_ms": 14.419354838709678,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4779,
+          "first_token_ms": 5121,
+          "complete_ms": 5568,
+          "ttft_ms": 342,
+          "tpot_ms": 14.419354838709678,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5030,
+          "first_token_ms": 5433,
+          "complete_ms": 5760,
+          "ttft_ms": 403,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5281,
+          "first_token_ms": 5625,
+          "complete_ms": 6072,
+          "ttft_ms": 344,
+          "tpot_ms": 14.419354838709678,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5532,
+          "first_token_ms": 5937,
+          "complete_ms": 6312,
+          "ttft_ms": 405,
+          "tpot_ms": 12.096774193548388,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5783,
+          "first_token_ms": 6177,
+          "complete_ms": 6504,
+          "ttft_ms": 394,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6034,
+          "first_token_ms": 6177,
+          "complete_ms": 6504,
+          "ttft_ms": 143,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6285,
+          "first_token_ms": 6369,
+          "complete_ms": 7008,
+          "ttft_ms": 84,
+          "tpot_ms": 20.612903225806452,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6536,
+          "first_token_ms": 7065,
+          "complete_ms": 7344,
+          "ttft_ms": 529,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6787,
+          "first_token_ms": 7617,
+          "complete_ms": 7896,
+          "ttft_ms": 830,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7038,
+          "first_token_ms": 7617,
+          "complete_ms": 7896,
+          "ttft_ms": 579,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7289,
+          "first_token_ms": 7617,
+          "complete_ms": 7896,
+          "ttft_ms": 328,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7540,
+          "first_token_ms": 8121,
+          "complete_ms": 8384,
+          "ttft_ms": 581,
+          "tpot_ms": 8.483870967741936,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7791,
+          "first_token_ms": 8121,
+          "complete_ms": 8384,
+          "ttft_ms": 330,
+          "tpot_ms": 8.483870967741936,
+          "in_slo": true
+        }
+      ],
+      "goodput_per_min": 232.5,
+      "p95_ttft_ms": 852,
+      "bulk_tokens_per_second": 112.0
+    },
+    "priority": {
+      "interactive": [
+        {
+          "arrival_ms": 10,
+          "first_token_ms": 546,
+          "complete_ms": 969,
+          "ttft_ms": 536,
+          "tpot_ms": 13.64516129032258,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 261,
+          "first_token_ms": 603,
+          "complete_ms": 1098,
+          "ttft_ms": 342,
+          "tpot_ms": 15.96774193548387,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 512,
+          "first_token_ms": 660,
+          "complete_ms": 1155,
+          "ttft_ms": 148,
+          "tpot_ms": 15.96774193548387,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 763,
+          "first_token_ms": 825,
+          "complete_ms": 1440,
+          "ttft_ms": 62,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1014,
+          "first_token_ms": 1155,
+          "complete_ms": 1770,
+          "ttft_ms": 141,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1265,
+          "first_token_ms": 1341,
+          "complete_ms": 1836,
+          "ttft_ms": 76,
+          "tpot_ms": 15.96774193548387,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1516,
+          "first_token_ms": 1626,
+          "complete_ms": 2121,
+          "ttft_ms": 110,
+          "tpot_ms": 15.96774193548387,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1767,
+          "first_token_ms": 1827,
+          "complete_ms": 2442,
+          "ttft_ms": 60,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2018,
+          "first_token_ms": 2076,
+          "complete_ms": 2691,
+          "ttft_ms": 58,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2269,
+          "first_token_ms": 2334,
+          "complete_ms": 2949,
+          "ttft_ms": 65,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2520,
+          "first_token_ms": 2628,
+          "complete_ms": 3243,
+          "ttft_ms": 108,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2771,
+          "first_token_ms": 2877,
+          "complete_ms": 3492,
+          "ttft_ms": 106,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3022,
+          "first_token_ms": 3135,
+          "complete_ms": 3750,
+          "ttft_ms": 113,
+          "tpot_ms": 19.838709677419356,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3273,
+          "first_token_ms": 3429,
+          "complete_ms": 4092,
+          "ttft_ms": 156,
+          "tpot_ms": 21.387096774193548,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3524,
+          "first_token_ms": 3678,
+          "complete_ms": 4341,
+          "ttft_ms": 154,
+          "tpot_ms": 21.387096774193548,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3775,
+          "first_token_ms": 3936,
+          "complete_ms": 4599,
+          "ttft_ms": 161,
+          "tpot_ms": 21.387096774193548,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4026,
+          "first_token_ms": 4083,
+          "complete_ms": 4866,
+          "ttft_ms": 57,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4277,
+          "first_token_ms": 4341,
+          "complete_ms": 5124,
+          "ttft_ms": 64,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4528,
+          "first_token_ms": 4590,
+          "complete_ms": 5373,
+          "ttft_ms": 62,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4779,
+          "first_token_ms": 4839,
+          "complete_ms": 5622,
+          "ttft_ms": 60,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5030,
+          "first_token_ms": 5088,
+          "complete_ms": 5871,
+          "ttft_ms": 58,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5281,
+          "first_token_ms": 5346,
+          "complete_ms": 6129,
+          "ttft_ms": 65,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5532,
+          "first_token_ms": 5595,
+          "complete_ms": 6378,
+          "ttft_ms": 63,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5783,
+          "first_token_ms": 5844,
+          "complete_ms": 6627,
+          "ttft_ms": 61,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6034,
+          "first_token_ms": 6093,
+          "complete_ms": 6876,
+          "ttft_ms": 59,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6285,
+          "first_token_ms": 6342,
+          "complete_ms": 7125,
+          "ttft_ms": 57,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6536,
+          "first_token_ms": 6600,
+          "complete_ms": 7383,
+          "ttft_ms": 64,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6787,
+          "first_token_ms": 6849,
+          "complete_ms": 7632,
+          "ttft_ms": 62,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7038,
+          "first_token_ms": 7098,
+          "complete_ms": 7881,
+          "ttft_ms": 60,
+          "tpot_ms": 25.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7289,
+          "first_token_ms": 7347,
+          "complete_ms": 8082,
+          "ttft_ms": 58,
+          "tpot_ms": 23.70967741935484,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7540,
+          "first_token_ms": 7605,
+          "complete_ms": 8162,
+          "ttft_ms": 65,
+          "tpot_ms": 17.967741935483872,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7791,
+          "first_token_ms": 7854,
+          "complete_ms": 8225,
+          "ttft_ms": 63,
+          "tpot_ms": 11.96774193548387,
+          "in_slo": true
+        }
+      ],
+      "goodput_per_min": 240.0,
+      "p95_ttft_ms": 342,
+      "bulk_tokens_per_second": 31.5
+    },
+    "reserved": {
+      "interactive": [
+        {
+          "arrival_ms": 10,
+          "first_token_ms": 425,
+          "complete_ms": 704,
+          "ttft_ms": 415,
+          "tpot_ms": 9.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 261,
+          "first_token_ms": 761,
+          "complete_ms": 1180,
+          "ttft_ms": 500,
+          "tpot_ms": 13.516129032258064,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 512,
+          "first_token_ms": 991,
+          "complete_ms": 1352,
+          "ttft_ms": 479,
+          "tpot_ms": 11.64516129032258,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 763,
+          "first_token_ms": 991,
+          "complete_ms": 1352,
+          "ttft_ms": 228,
+          "tpot_ms": 11.64516129032258,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1014,
+          "first_token_ms": 1072,
+          "complete_ms": 1504,
+          "ttft_ms": 58,
+          "tpot_ms": 13.935483870967742,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1265,
+          "first_token_ms": 1325,
+          "complete_ms": 1887,
+          "ttft_ms": 60,
+          "tpot_ms": 18.129032258064516,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1516,
+          "first_token_ms": 1689,
+          "complete_ms": 2016,
+          "ttft_ms": 173,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1767,
+          "first_token_ms": 1944,
+          "complete_ms": 2433,
+          "ttft_ms": 177,
+          "tpot_ms": 15.774193548387096,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2018,
+          "first_token_ms": 2081,
+          "complete_ms": 2513,
+          "ttft_ms": 63,
+          "tpot_ms": 13.935483870967742,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2269,
+          "first_token_ms": 2379,
+          "complete_ms": 2815,
+          "ttft_ms": 110,
+          "tpot_ms": 14.064516129032258,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2520,
+          "first_token_ms": 2698,
+          "complete_ms": 3022,
+          "ttft_ms": 178,
+          "tpot_ms": 10.451612903225806,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2771,
+          "first_token_ms": 2872,
+          "complete_ms": 3182,
+          "ttft_ms": 101,
+          "tpot_ms": 10.0,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3022,
+          "first_token_ms": 3078,
+          "complete_ms": 3494,
+          "ttft_ms": 56,
+          "tpot_ms": 13.419354838709678,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3273,
+          "first_token_ms": 3366,
+          "complete_ms": 3796,
+          "ttft_ms": 93,
+          "tpot_ms": 13.870967741935484,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3524,
+          "first_token_ms": 3679,
+          "complete_ms": 4003,
+          "ttft_ms": 155,
+          "tpot_ms": 10.451612903225806,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3775,
+          "first_token_ms": 3853,
+          "complete_ms": 4296,
+          "ttft_ms": 78,
+          "tpot_ms": 14.290322580645162,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4026,
+          "first_token_ms": 4188,
+          "complete_ms": 4497,
+          "ttft_ms": 162,
+          "tpot_ms": 9.96774193548387,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4277,
+          "first_token_ms": 4353,
+          "complete_ms": 4781,
+          "ttft_ms": 76,
+          "tpot_ms": 13.806451612903226,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4528,
+          "first_token_ms": 4682,
+          "complete_ms": 4991,
+          "ttft_ms": 154,
+          "tpot_ms": 9.96774193548387,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4779,
+          "first_token_ms": 4838,
+          "complete_ms": 5266,
+          "ttft_ms": 59,
+          "tpot_ms": 13.806451612903226,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5030,
+          "first_token_ms": 5176,
+          "complete_ms": 5483,
+          "ttft_ms": 146,
+          "tpot_ms": 9.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5281,
+          "first_token_ms": 5339,
+          "complete_ms": 5767,
+          "ttft_ms": 58,
+          "tpot_ms": 13.806451612903226,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5532,
+          "first_token_ms": 5668,
+          "complete_ms": 5975,
+          "ttft_ms": 136,
+          "tpot_ms": 9.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5783,
+          "first_token_ms": 5839,
+          "complete_ms": 6268,
+          "ttft_ms": 56,
+          "tpot_ms": 13.838709677419354,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6034,
+          "first_token_ms": 6160,
+          "complete_ms": 6605,
+          "ttft_ms": 126,
+          "tpot_ms": 14.35483870967742,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6285,
+          "first_token_ms": 6461,
+          "complete_ms": 6788,
+          "ttft_ms": 176,
+          "tpot_ms": 10.548387096774194,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6536,
+          "first_token_ms": 6662,
+          "complete_ms": 7141,
+          "ttft_ms": 126,
+          "tpot_ms": 15.451612903225806,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6787,
+          "first_token_ms": 6844,
+          "complete_ms": 7261,
+          "ttft_ms": 57,
+          "tpot_ms": 13.451612903225806,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7038,
+          "first_token_ms": 7141,
+          "complete_ms": 7572,
+          "ttft_ms": 103,
+          "tpot_ms": 13.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7289,
+          "first_token_ms": 7446,
+          "complete_ms": 7771,
+          "ttft_ms": 157,
+          "tpot_ms": 10.483870967741936,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7540,
+          "first_token_ms": 7629,
+          "complete_ms": 8073,
+          "ttft_ms": 89,
+          "tpot_ms": 14.32258064516129,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7791,
+          "first_token_ms": 7956,
+          "complete_ms": 8199,
+          "ttft_ms": 165,
+          "tpot_ms": 7.838709677419355,
+          "in_slo": true
+        }
+      ],
+      "goodput_per_min": 240.0,
+      "p95_ttft_ms": 479,
+      "bulk_tokens_per_second": 101.625
+    },
+    "chunked": {
+      "interactive": [
+        {
+          "arrival_ms": 10,
+          "first_token_ms": 246,
+          "complete_ms": 738,
+          "ttft_ms": 236,
+          "tpot_ms": 15.870967741935484,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 261,
+          "first_token_ms": 459,
+          "complete_ms": 871,
+          "ttft_ms": 198,
+          "tpot_ms": 13.290322580645162,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 512,
+          "first_token_ms": 594,
+          "complete_ms": 1185,
+          "ttft_ms": 82,
+          "tpot_ms": 19.06451612903226,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 763,
+          "first_token_ms": 914,
+          "complete_ms": 1561,
+          "ttft_ms": 151,
+          "tpot_ms": 20.870967741935484,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1014,
+          "first_token_ms": 1164,
+          "complete_ms": 1744,
+          "ttft_ms": 150,
+          "tpot_ms": 18.70967741935484,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1265,
+          "first_token_ms": 1390,
+          "complete_ms": 1980,
+          "ttft_ms": 125,
+          "tpot_ms": 19.032258064516128,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1516,
+          "first_token_ms": 1624,
+          "complete_ms": 2314,
+          "ttft_ms": 108,
+          "tpot_ms": 22.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 1767,
+          "first_token_ms": 1900,
+          "complete_ms": 2558,
+          "ttft_ms": 133,
+          "tpot_ms": 21.225806451612904,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2018,
+          "first_token_ms": 2157,
+          "complete_ms": 2792,
+          "ttft_ms": 139,
+          "tpot_ms": 20.483870967741936,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2269,
+          "first_token_ms": 2377,
+          "complete_ms": 3067,
+          "ttft_ms": 108,
+          "tpot_ms": 22.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2520,
+          "first_token_ms": 2652,
+          "complete_ms": 3331,
+          "ttft_ms": 132,
+          "tpot_ms": 21.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 2771,
+          "first_token_ms": 2886,
+          "complete_ms": 3554,
+          "ttft_ms": 115,
+          "tpot_ms": 21.548387096774192,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3022,
+          "first_token_ms": 3130,
+          "complete_ms": 3809,
+          "ttft_ms": 108,
+          "tpot_ms": 21.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3273,
+          "first_token_ms": 3394,
+          "complete_ms": 4084,
+          "ttft_ms": 121,
+          "tpot_ms": 22.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3524,
+          "first_token_ms": 3648,
+          "complete_ms": 4327,
+          "ttft_ms": 124,
+          "tpot_ms": 21.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 3775,
+          "first_token_ms": 3903,
+          "complete_ms": 4570,
+          "ttft_ms": 128,
+          "tpot_ms": 21.516129032258064,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4026,
+          "first_token_ms": 4147,
+          "complete_ms": 4814,
+          "ttft_ms": 121,
+          "tpot_ms": 21.516129032258064,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4277,
+          "first_token_ms": 4390,
+          "complete_ms": 5069,
+          "ttft_ms": 113,
+          "tpot_ms": 21.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4528,
+          "first_token_ms": 4633,
+          "complete_ms": 5323,
+          "ttft_ms": 105,
+          "tpot_ms": 22.258064516129032,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 4779,
+          "first_token_ms": 4908,
+          "complete_ms": 5587,
+          "ttft_ms": 129,
+          "tpot_ms": 21.903225806451612,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5030,
+          "first_token_ms": 5163,
+          "complete_ms": 5830,
+          "ttft_ms": 133,
+          "tpot_ms": 21.516129032258064,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5281,
+          "first_token_ms": 5386,
+          "complete_ms": 6054,
+          "ttft_ms": 105,
+          "tpot_ms": 21.548387096774192,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5532,
+          "first_token_ms": 5650,
+          "complete_ms": 6207,
+          "ttft_ms": 118,
+          "tpot_ms": 17.967741935483872,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 5783,
+          "first_token_ms": 5893,
+          "complete_ms": 6462,
+          "ttft_ms": 110,
+          "tpot_ms": 18.35483870967742,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6034,
+          "first_token_ms": 6135,
+          "complete_ms": 6726,
+          "ttft_ms": 101,
+          "tpot_ms": 19.06451612903226,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6285,
+          "first_token_ms": 6412,
+          "complete_ms": 7026,
+          "ttft_ms": 127,
+          "tpot_ms": 19.806451612903224,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6536,
+          "first_token_ms": 6667,
+          "complete_ms": 7281,
+          "ttft_ms": 131,
+          "tpot_ms": 19.806451612903224,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 6787,
+          "first_token_ms": 6931,
+          "complete_ms": 7545,
+          "ttft_ms": 144,
+          "tpot_ms": 19.806451612903224,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7038,
+          "first_token_ms": 7171,
+          "complete_ms": 7707,
+          "ttft_ms": 133,
+          "tpot_ms": 17.29032258064516,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7289,
+          "first_token_ms": 7426,
+          "complete_ms": 7962,
+          "ttft_ms": 137,
+          "tpot_ms": 17.29032258064516,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7540,
+          "first_token_ms": 7626,
+          "complete_ms": 8172,
+          "ttft_ms": 86,
+          "tpot_ms": 17.612903225806452,
+          "in_slo": true
+        },
+        {
+          "arrival_ms": 7791,
+          "first_token_ms": 7932,
+          "complete_ms": 8316,
+          "ttft_ms": 141,
+          "tpot_ms": 12.387096774193548,
+          "in_slo": true
+        }
+      ],
+      "goodput_per_min": 240.0,
+      "p95_ttft_ms": 198,
+      "bulk_tokens_per_second": 16.625
+    }
+  },
+  "cache": {
+    "lru": {
+      "hits": 0,
+      "probes": 390,
+      "evictions": 100263,
+      "capacity": 128
+    },
+    "reserved": {
+      "hits": 390,
+      "probes": 390,
+      "evictions": 99873,
+      "capacity": 128
+    }
+  }
+}

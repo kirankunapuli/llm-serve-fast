@@ -1,0 +1,16 @@
+[
+  {
+    "reference": "vllm-triton-idle",
+    "mixed": "vllm-triton-mixed",
+    "n": 8,
+    "same_text": 8,
+    "score_flips": 0
+  },
+  {
+    "reference": "sglang-triton-idle",
+    "mixed": "sglang-triton-mixed",
+    "n": 8,
+    "same_text": 8,
+    "score_flips": 0
+  }
+]

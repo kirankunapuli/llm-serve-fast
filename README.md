@@ -1,18 +1,24 @@
-# Serve Fast · Inference engineering for a banking assistant
+# Serve Fast · A hands-on LLM inference engineering lab
 
-Fourth project in a series where I learn by building. [Think Small](https://github.com/kirankunapuli/llm-think-small) produced a small model that scores 152/200 on a frozen arithmetic benchmark. This one asks what it costs to serve that arithmetic inside a real assistant, and whether serving it faster changes what it answers.
+How do you keep a customer-facing LLM responsive when a bulk job shares the same GPU? Serve Fast follows that question from a serial RTX 3090 baseline through KV cache sizing, queue replay, and runtime benchmarks. The model comes from [Think Small](https://github.com/kirankunapuli/llm-think-small), and its strict arithmetic scorer follows the model through each experiment.
 
-**Status: design.** No numbers yet. Result tables are empty on purpose; they get filled from runs, not estimates.
+**Status: working inference lab.** The RTX 3090 evidence includes a 40-prompt Transformers baseline and eight-prompt vLLM and SGLang runs with and without concurrent bulk traffic. The private Space includes raw results. Larger repeated scheduler runs and output-changing experiments remain open.
 
 **Written December 2026**, against the stack as it stands now — which is a different stack from the one these ideas are usually taught with.
 
-## What this is not
+## Work through the lab
+
+The [engineering workbook](LAB.md) walks through prefill, decode, KV cache, continuous
+batching, and latency SLOs. It includes launch commands for vLLM and SGLang, a shared
+streaming benchmark, and a map from project evidence to inference engineering job responsibilities.
+
+## The one-GPU test bench
 
 Not a vendor comparison, not a cluster, not a frontier model. One 24 GB card, prompts from a public repository, scored by the scorer that produced 152/200. If a claim here cannot be reproduced in an afternoon on one machine, it does not belong here.
 
 That constraint is the point. Most serving write-ups are a paper measuring eight accelerators or a vendor blog claiming a multiplier. Almost nothing says: here are 40 prompts, here is the card, here is what changes when you turn each knob — and here is which of those knobs is allowed to change the answer.
 
-## Where serving actually is now
+## How inference servers manage the token path
 
 Three shifts, one line each, because the design below only makes sense against them.
 
@@ -39,7 +45,7 @@ It also already contains a measured tradeoff. Same 40 questions, 768-token budge
 
 The same 27 correct answers are reachable with 2.1x fewer generated tokens and less than half the wall time. Token count is a cost driver that moves without moving quality, which makes this a fair subject: there is real headroom, measured on the same axis as quality.
 
-## The workload that actually matters: two classes, one card
+## Interactive, voice, and bulk traffic
 
 Serving an assistant is not one traffic type. A bank runs both of these on the same hardware, at the same time:
 
@@ -161,19 +167,62 @@ Each has an exact expected value, which is why an accuracy check costs almost no
 
 ## Results log
 
-Empty until run. One row per configuration, appended, with the prompts hash and stack versions.
+The [serial RTX 3090 run](spaces/serve-fast/gpu-baseline.json) and [paired prefix probe](spaces/serve-fast/gpu-prefix.json) record the prompt hash, Think Small scorer revision, flags, stack versions, and per-request timings. The table is reserved for mixed-workload engine runs.
 
 | Date | Config | Engine | Mixed? | Goodput | tok/s | KV peak | p95 TTFT | score | tenants clean |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 
-## The Space
+## Interactive lab and reproducible evidence
 
-Public, at the end, built only from run JSON — no hand-typed numbers.
+The first Space is private. Its benchmark and simulation results are rendered from generated JSON.
 
 - **A budget simulator you can drive.** Sliders for card size, KV dtype, context length, and block budget; the page draws how many concurrent sequences fit and what that does to p95. Same arithmetic as step 1 of the roadmap, so the reader can check it by hand.
 - **The saturation replay.** Two queues filling a timeline, with the interactive requests coloured by whether they met the SLO. Switching the admission policy replays the same trace, so the difference is visible as colour, not as a table.
 - **A "break the cache" toggle** that flips the one early token and lets the reader watch TTFT jump back to cold.
 - **A tenant test card**, pass or fail, because a scatter plot cannot express "no leak".
+
+## Run and inspect
+
+```bash
+python3 -m unittest -v
+python3 simulate.py --out spaces/serve-fast/simulation.json
+python3 kv_budget.py spaces/serve-fast/model-config.json --reserved-gib 12
+python3 -m http.server 8000 --bind 127.0.0.1 --directory spaces/serve-fast
+```
+
+At `http://localhost:8000`, compare policies on the same arrival trace and change the
+KV budget. The cache panel uses an LRU simulation with a 128-block budget. Its early-token
+toggle shows a cold lookup under the simulator's cache model. It does not measure GPU TTFT.
+
+Run the serial baseline with the CUDA-capable Think Small environment, the local merged
+checkpoint, and the frozen test split. The scorer is imported unchanged from the sibling
+Think Small checkout. The run loads local weights and can run offline.
+
+```bash
+HF_HUB_OFFLINE=1 ../llm-think-small/.venv/bin/python benchmark.py \
+  --model ../llm-think-small/out/reasoning-v2/merged \
+  --data /path/to/frozen/test.jsonl --out spaces/serve-fast/gpu-baseline.json
+```
+
+For the prefix probe, run the same command with
+`--limit 4 --max-new-tokens 32 --prefix-probe --out spaces/serve-fast/gpu-prefix.json`.
+The cap makes the probe a token-parity check. Warm timing starts with the reused KV
+already available and excludes materializing and copying that cache. The probe's
+70-token prefix is short, and the measured first-token results did not show a speedup.
+
+### Private Hugging Face Space
+
+[Open Serve Fast](https://huggingface.co/spaces/kirankunapuli/serve-fast).
+The Space hosts the calculator, replay, and benchmark evidence as static files.
+Hugging Face reads `sdk: static` and `app_file: index.html` from the Space README.
+The GPU model remains local. Update the Space after regenerating the evidence.
+
+```bash
+hf upload kirankunapuli/serve-fast spaces/serve-fast . --repo-type space
+```
+
+For a new deployment, create the Space with the Static HTML SDK and Private visibility
+before uploading. Open its Files tab to inspect the shipped data and frontend.
 
 ## Roadmap
 
