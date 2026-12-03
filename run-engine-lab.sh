@@ -43,11 +43,14 @@ fi
 base_args=(--backend "$engine" --engine-label "$engine $version $launch_flags"
            --checkpoint "$checkpoint" --data "$data"
            --limit "${LAB_PROMPTS:-40}" --max-new-tokens "${LAB_MAX_TOKENS:-768}"
-           --interval "${LAB_ARRIVAL_INTERVAL:-1}")
+           --interval "${LAB_ARRIVAL_INTERVAL:-1}" --repeat "${LAB_REPEAT:-1}")
 if [[ "${LAB_PRIORITY:-0}" == 1 ]]; then
   base_args+=(--priority)
 fi
 HF_HUB_OFFLINE=1 "$client_python" serve_bench.py "${base_args[@]}" --out "results/$run_name-idle.json"
+if [[ "${LAB_REPEAT:-1}" == 1 ]]; then
+  echo "note: single measurement window; set LAB_REPEAT=3 for a spread before comparing engines" >&2
+fi
 if [[ "${LAB_BULK_WORKERS:-8}" != 0 ]]; then
   HF_HUB_OFFLINE=1 "$client_python" serve_bench.py "${base_args[@]}" \
     --bulk "${LAB_BULK_WORKERS:-8}" --unique-bulk-prefixes --out "results/$run_name-mixed.json"

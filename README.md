@@ -2,7 +2,7 @@
 
 How do you keep a customer-facing LLM responsive when a bulk job shares the same GPU? Serve Fast follows that question from a serial RTX 3090 baseline through KV cache sizing, queue replay, and runtime benchmarks. The model comes from [Think Small](https://github.com/kirankunapuli/llm-think-small), and its strict arithmetic scorer follows the model through each experiment.
 
-**Status: working inference lab.** The RTX 3090 evidence includes a 40-prompt Transformers baseline and eight-prompt vLLM and SGLang runs with and without concurrent bulk traffic. The private Space includes raw results. Larger repeated scheduler runs and output-changing experiments remain open.
+**Status: working inference lab.** The RTX 3090 evidence includes a 40-prompt Transformers baseline and four eight-prompt vLLM and SGLang windows with and without concurrent bulk traffic — single runs, so the engine comparison is directional rather than statistically supported. The Space includes raw results. Repeats, the tenant test, and the output-changing experiments remain open.
 
 **Written December 2026**, against the stack as it stands now — which is a different stack from the one these ideas are usually taught with.
 
@@ -167,10 +167,25 @@ Each has an exact expected value, which is why an accuracy check costs almost no
 
 ## Results log
 
-The [serial RTX 3090 run](spaces/serve-fast/gpu-baseline.json) and [paired prefix probe](spaces/serve-fast/gpu-prefix.json) record the prompt hash, Think Small scorer revision, flags, stack versions, and per-request timings. The table is reserved for mixed-workload engine runs.
+The [serial RTX 3090 run](spaces/serve-fast/gpu-baseline.json), [paired prefix probe](spaces/serve-fast/gpu-prefix.json) and four [engine runs](spaces/serve-fast/engine-runs.json) record the prompt hash, Think Small scorer revision, flags, stack versions, and per-request timings. All numbers below come from one RTX 3090, torch 2.14.1+cu130, transformers 5.17.0, driver 621.40.
 
-| Date | Config | Engine | Mixed? | Goodput | tok/s | KV peak | p95 TTFT | score | tenants clean |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+**Serial baseline, 40 prompts, 768-token budget.** 32/40 strict, TTFT p50 55.4 ms / p95 65.6 ms, TPOT p50 47.8 ms, 20.6 generated tok/s, peak VRAM 10.26 GB allocated of 10.32 GB reserved.
+
+**Mixed workload, 8 interactive prompts plus 4 bulk workers.** `TRITON_ATTN` on both engines because Turing has no FlashAttention path.
+
+| Engine | Mixed? | Strict | Goodput /min | p95 TTFT | Bulk tok/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| vLLM 0.34.0 | no | 7/8 | 26.5 | 141 ms | — |
+| vLLM 0.34.0 | yes | 7/8 | 26.3 | 125 ms | 93.6 |
+| SGLang 1.0.0 | no | 7/8 | 2.5 | 966 ms | — |
+| SGLang 1.0.0 | yes | 7/8 | **0.0** | **3177 ms** | 55.6 |
+
+vLLM absorbed 93.6 bulk tokens/s while interactive goodput stayed flat at 26.3/min and p95 TTFT fell. SGLang's tail tripled and its goodput went to zero. `engine-comparisons.json` confirms 8/8 identical text and 0 score flips in both engines, so the collapse is latency, not a correctness difference.
+
+**Read that table with its sample size.** n=8, one window per configuration, no repeats. The per-request timings support "vLLM held the SLO and SGLang did not on this card in this configuration" and nothing finer — no confidence interval, no claim that one engine is faster in general. `serve_bench.py --repeat 3` now records the spread and warns when strict success differs across windows; the engine rows above were collected before that flag existed and are labelled single-run wherever they appear.
+
+**The prefix probe is a null result, and that is the finding.** Cold TTFT 56.3 ms median, reused-prefix 57.8 ms, early-token-mutated 53.2 ms over 4 prompts, with `same_output_tokens` true in all four. Eager `transformers` has no paged KV store, so passing `past_key_values` saves no measurable prefill: the probe measures Python and launch overhead. It is reported because a cache experiment that shows nothing on an engine without a cache is evidence that the saving belongs to the engine, not to the prompt. Both engines in the table above run with prefix caching enabled, which is where the experiment becomes meaningful.
+
 
 ## Interactive lab and reproducible evidence
 

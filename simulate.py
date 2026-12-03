@@ -64,23 +64,49 @@ def replay(policy, horizon=8000, slots=4):
             "bulk_tokens_per_second": bulk_tokens * 1000 / horizon}
 
 
+class LRUCache:
+    """Ordered-dict cache where every access refreshes recency and eviction takes the oldest."""
+
+    def __init__(self, capacity, pinned=()):
+        if capacity < 1 or len(set(pinned)) >= capacity:
+            raise ValueError("the cache requires a slot for each admitted traffic class")
+        self.capacity = capacity
+        self.pinned = frozenset(pinned)
+        self.entries = OrderedDict()
+        self.hits = self.evictions = 0
+
+    def get(self, key):
+        if key not in self.entries:
+            return False
+        self.entries.move_to_end(key)
+        self.hits += 1
+        return True
+
+    def put(self, key):
+        self.entries[key] = None
+        self.entries.move_to_end(key)
+        self._trim()
+
+    def _trim(self):
+        while len(self.entries) > self.capacity:
+            victim = next((key for key in self.entries if key not in self.pinned), None)
+            if victim is None:
+                return
+            del self.entries[victim]
+            self.evictions += 1
+
+
 def cache_trace(protect, bulk_prefixes, capacity=128):
-    """Model one reusable preamble block sharing an LRU budget with unique bulk blocks."""
-    if capacity < 1 or (protect and capacity < 2):
-        raise ValueError("the cache requires a block for each admitted traffic class")
-    cache = OrderedDict([("preamble", None)])
-    hits = evictions = 0
+    """Share one reusable preamble block with unique bulk blocks under a bounded budget."""
+    cache = LRUCache(capacity, pinned=("preamble",) if protect else ())
+    cache.entries["preamble"] = None
     for index in range(bulk_prefixes):
         if index % 256 == 255:
-            hits += "preamble" in cache
-            cache["preamble"] = None
-            cache.move_to_end("preamble")
-        cache[index] = None
-        while len(cache) > capacity:
-            evicted = next(key for key in cache if not protect or key != "preamble")
-            del cache[evicted]
-            evictions += 1
-    return {"hits": hits, "probes": bulk_prefixes // 256, "evictions": evictions, "capacity": capacity}
+            cache.get("preamble")
+            cache.put("preamble")
+        cache.put(index)
+    return {"hits": cache.hits, "probes": bulk_prefixes // 256,
+            "evictions": cache.evictions, "capacity": capacity}
 
 
 def main():
