@@ -1,104 +1,416 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Serve Fast · LLM inference engineering | Kiran Kunapuli</title>
-<meta name="description" content="A hands-on LLM inference lab on one RTX 3090. Follow prefill, decode, KV cache and scheduling through reproducible experiments with Think Small.">
-<link rel="stylesheet" href="style.css">
-<script defer src="theme.js"></script>
-<script defer src="lab.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Serving a small language model on one RTX 3090: KV budget, scheduler policy, prefix cache and a measured vLLM versus SGLang comparison, scored by the same arithmetic grader.">
+  <title>Serve Fast | Kiran Kunapuli</title>
+  <script>
+    try {
+      const saved = localStorage.getItem("serve-fast-theme");
+      if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script src="lab.js" defer></script>
 </head>
 <body>
-<header class="site-header wrap"><strong>Serve Fast</strong><nav><a href="#token-path">Token path</a> · <a href="#queue">Scheduler</a> · <a href="#engines">Engine lab</a> · <a href="#roles">Role map</a></nav><button id="theme">Dark mode</button></header>
-<main class="wrap">
-<header class="paper-intro">
-<h1>Engineering LLM inference on one GPU</h1>
-<p class="author">Kiran Kunapuli · Independent engineering project</p>
-<p>A support assistant and a bulk reconciliation job share one RTX 3090. Follow one request from arrival to the last streamed token, then see how the KV budget and the scheduler change who waits. The same Think Small arithmetic scorer checks whether the answer survives the change.</p>
-<div class="grid" id="metrics"></div>
-<p role="status" id="status"></p>
-</header>
-<section id="token-path">
-<h2>From prompt to streamed token</h2>
-<figure class="diagram">
-<figcaption>Where to look when latency changes</figcaption>
-<ol class="flow">
-<li><b>Admission</b><span>Queue wait and batch eligibility</span></li>
-<li><b>Prefill</b><span>Process the prompt and populate KV</span></li>
-<li><b>Decode</b><span>Advance active sequences in steps</span></li>
-<li><b>Stream and score</b><span>Time visible output and validate the answer</span></li>
-</ol>
-</figure>
-<p><strong>TTFT</strong> measures time to the first visible token. <strong>TPOT</strong> measures how quickly output follows. <strong>Goodput</strong> counts requests that meet both latency targets. Use throughput alongside goodput to see the bulk cost of keeping the interactive queue responsive.</p>
-</section>
-<section id="budget">
-<h2>Budget KV memory before raising concurrency</h2>
-<p>Estimate bytes of retained keys and values from the Gemma 4 text configuration and block size. The estimate excludes allocator overhead and temporary tensors.</p>
-<div class="controls">
-<label>Card (GiB)<input id="card" type="number" min="1" max="192" value="24"></label>
-<label>Weights and overhead (GiB)<input id="reserve" type="number" min="0" max="191" value="12"></label>
-<label>Context tokens<input id="context" type="number" min="1" max="262144" value="4096"></label>
-<label>KV dtype<select id="dtype"><option value="2">BF16</option><option value="1">FP8</option><option value="4">FP32</option></select></label>
-<label>Tokens/block<select id="block"><option>16</option><option>32</option><option>64</option></select></label>
-</div>
-<p><output id="budget-result" aria-live="polite"></output></p>
-</section>
-<section id="queue">
-<h2>When bulk prefill stalls an interactive answer</h2>
-<p>Simulation. Replay the same arrivals with 1 s to first token and 50 ms per output token as the interactive targets. Each line runs from arrival to completion, with a marker at the first token.</p>
-<details class="card"><summary>Try to explain the reservation result</summary><p>Compare the reserved-slot and strict-priority rows. Both achieve the same simulated goodput. Strict priority lowers p95 first-token latency by preempting bulk work. A reserved slot gives interactive arrivals capacity while leaving the already admitted bulk requests running. Compare bulk throughput to see the cost of the policy.</p></details>
-<div class="table-wrap"><table><caption>Scheduling policies on the same simulated arrival trace</caption>
-<thead><tr><th scope="col">Policy</th><th scope="col">In-SLO requests/min</th><th scope="col">p95 TTFT (ms)</th><th scope="col">Bulk tokens/s</th></tr></thead><tbody id="policies"></tbody>
-</table></div>
-<p><label>Replay policy <select id="policy"><option value="fifo">FIFO</option><option value="priority">Strict priority</option><option value="reserved" selected>Reserved slot</option><option value="chunked">Chunked prefill + priority</option></select></label></p>
-<figure style="margin:0"><figcaption id="timeline-caption"></figcaption><div id="timeline" aria-hidden="true"></div></figure>
-</section>
-<section id="cache">
-<h2>When prefix reuse saves prefill work</h2>
-<p>Simulation. Compare ordinary eviction with one reserved preamble block under 100,000 distinct bulk prefixes. Changing an early token makes this synthetic cache lookup cold.</p>
-<div class="controls"><label><span><input type="checkbox" id="pin"> Reserve the preamble block</span></label><label><span><input type="checkbox" id="mutate"> Change an early token</span></label></div>
-<p><output id="cache-result" aria-live="polite"></output></p>
-<h3>Prefix reuse on the RTX 3090</h3>
-<p id="prefix-summary">GPU prefix evidence is pending.</p>
-</section>
-<section id="gpu">
-<h2>Serial Transformers baseline</h2>
-<p id="gpu-summary">Loading run evidence.</p>
-<div id="response-inspector" class="card" hidden>
-<h3>Inspect an answer against the strict scorer</h3>
-<label>Benchmark case <select id="response-case"></select></label>
-<p id="response-question"></p>
-<p id="response-score" class="numbers"></p>
-<pre id="response-text"></pre>
-</div>
-<p>The harness uses greedy decoding and the original Think Small strict scorer. The mixed-workload policies and cache eviction shown above are simulations. Multi-engine scheduling, tenant isolation, and output-changing configurations require separate engine runs.</p>
-</section>
-<section id="engines">
-<h2>Replay the experiment in vLLM and SGLang</h2>
-<p>The shared streaming client sends the same rendered prompts to both engines. Compare idle and mixed traffic before changing the scheduling budget. Record the backend and flags for each run, and score every interactive response.</p>
-<div class="grid">
-<article class="card"><h3>vLLM</h3><p>Observe continuous batching, chunked prefill, and prefix-cache counters. Compare first-come-first-served and priority on the same arrivals.</p></article>
-<article class="card"><h3>SGLang</h3><p>Replay the same load and inspect RadixAttention, which organizes shared prefix state in a radix tree.</p></article>
-<article class="card"><h3>Correctness</h3><p>Use strict format and arithmetic scoring alongside latency. Matching text from different HTTP servers alone does not establish token-ID parity.</p></article>
-</div>
-<div id="engine-runs" aria-live="polite"></div>
-<p>Initial engine runs use eight interactive prompts. At that sample size p95 is the slowest observed request. Use repeated runs and a larger arrival trace to establish a stable tail-latency result.</p>
-<p><a href="workbook.md">Open the experiment workbook</a></p>
-</section>
-<section id="roles">
-<h2>How this maps to inference engineering jobs</h2>
-<div class="table-wrap"><table>
-<caption>Examples from employer postings reviewed December 3, 2026</caption>
-<thead><tr><th scope="col">Role</th><th scope="col">Evidence to discuss from the lab</th></tr></thead>
-<tbody>
-<tr><th scope="row"><a href="https://openai.com/careers/search/?c=applied-ai-engineering">Applied AI engineering</a></th><td>Reusing a product-level scorer when changing the serving engine.</td></tr>
-<tr><th scope="row"><a href="https://job-boards.greenhouse.io/anthropic/jobs/5224564008">Inference systems performance</a></th><td>Separating queue, prefill, and decode effects when investigating a tail-latency regression.</td></tr>
-<tr><th scope="row"><a href="https://job-boards.greenhouse.io/anthropic/jobs/5418323008">Inference engine performance</a></th><td>Explaining how batch scheduling, cache residency, and memory capacity interact.</td></tr>
-<tr><th scope="row"><a href="https://openai.com/careers/software-engineer-gpt-infrastructure-san-francisco/">Inference infrastructure</a></th><td>Capturing a reproducible workload, engine configuration, and correctness gate.</td></tr>
-</tbody></table></div>
-</section>
-</main>
-<footer class="wrap"><a href="simulation.json">Simulation data and assumptions</a> · <a href="model-config.json">KV model config</a><span id="run-link"></span></footer>
+  <a href="#main" class="skip">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="#main">Serve Fast · LLM inference engineering</a>
+    <nav aria-label="Page">
+      <a href="#brief">Brief</a>
+      <a href="#budget">KV budget</a>
+      <a href="#queue">Scheduler</a>
+      <a href="#cache">Prefix cache</a>
+      <a href="#engines">Engines</a>
+      <a href="#prefix">Null result</a>
+      <a href="#scoring">Scoring</a>
+      <a href="#jobs">Role map</a>
+      <a href="#rebuild">Rebuild</a>
+    </nav>
+    <button id="theme" class="theme" type="button" hidden>
+      <span id="theme-icon" aria-hidden="true"></span> <span id="theme-label"></span>
+    </button>
+  </header>
+
+  <main class="wrap" id="main" tabindex="-1">
+    <header class="paper-intro">
+      <h1>Serving a small model on one GPU</h1>
+      <p class="author">Kiran Kunapuli · Independent engineering project</p>
+      <p>A support assistant and a bulk reconciliation job share one RTX 3090. Follow a request
+        from arrival to the last streamed token, then change the KV budget, the scheduler or the
+        engine and watch who ends up waiting.</p>
+      <p>Both workloads are real. The same eight rendered Think Small prompts go over HTTP to
+        vLLM 0.34.0 and SGLang 1.0.0, and the same strict arithmetic scorer decides whether the
+        answer survived the change.</p>
+      <div class="stats" role="list">
+        <div class="stat" role="listitem"><b>26.3<abbr title="requests per minute">/min</abbr></b><span>Interactive requests held in SLO while four bulk workers run</span></div>
+        <div class="stat" role="listitem"><b>93.6<abbr title="tokens per second">tok/s</abbr></b><span>Bulk completion throughput at the same moment</span></div>
+        <div class="stat" role="listitem"><b>0.0<abbr title="requests per minute">/min</abbr></b><span>SGLang interactive goodput under the same mix</span></div>
+        <div class="stat" role="listitem"><b>18 MiB</b><span>KV per 4k-token sequence after the hybrid attention budget</span></div>
+      </div>
+    </header>
+
+    <section class="section technical" id="brief" aria-labelledby="brief-title">
+      <div class="section-heading">
+        <h2 id="brief-title">The experiment</h2>
+        <p>One card, two workloads, and a scorer that does not care which engine answered.</p>
+      </div>
+      <p><strong>Latency is not one number.</strong> A request waits to be admitted, pays for its
+        prompt, then pays again for every token it emits. Changing the scheduler moves cost between
+        those three stages, and the only way to see where it went is to measure them separately.</p>
+      <figure class="diagram">
+        <figcaption>Where to look when the tail moves</figcaption>
+        <ol class="flow">
+          <li><b>Admit</b><span>Queue wait, slot availability, priority</span></li>
+          <li><b>Prefill</b><span>Compute-bound over the prompt, parallel within it</span></li>
+          <li><b>Decode</b><span>Bandwidth-bound, one token per step, serial</span></li>
+          <li><b>Stream and score</b><span>Time the visible output, then grade the value</span></li>
+          <li><b>Compare</b><span>Same prompts, same scorer, one configuration at a time</span></li>
+        </ol>
+      </figure>
+
+      <h3>Three numbers that get confused with each other</h3>
+      <div class="table-wrap">
+        <table>
+          <caption>What each metric actually counts</caption>
+          <thead><tr><th scope="col">Metric</th><th scope="col">Counts</th><th scope="col">Improves when</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">TTFT</th><td>Arrival to first visible token</td><td>Queue wait or prefill cost falls</td></tr>
+            <tr><th scope="row">TPOT</th><td>Mean gap between later tokens</td><td>Decode batches stay small enough to fit bandwidth</td></tr>
+            <tr><th scope="row">Goodput</th><td>Requests meeting both targets, per minute</td><td>Both hold under the same workload</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Throughput and goodput can move in opposite directions.</strong> Admitting more
+        work raises tokens per second and raises the tail, so a policy that wins on throughput can
+        lose every interactive request. Both tables below report bulk throughput next to
+        interactive goodput for exactly that reason.</p>
+
+      <h3>Which numbers are measured and which are simulated</h3>
+      <div class="table-wrap">
+        <table>
+          <caption>Provenance of every figure on this page</caption>
+          <thead><tr><th scope="col">Claim</th><th scope="col">Source</th></tr></thead>
+          <tbody>
+            <tr><td>Baseline latency, 40 prompts, serial Transformers</td><td>Measured on the RTX 3090</td></tr>
+            <tr><td>vLLM and SGLang runs, eight prompts each</td><td>Measured over HTTP, one window per configuration</td></tr>
+            <tr><td>Scheduler policy comparison</td><td>Discrete-event simulation, same arrival trace</td></tr>
+            <tr><td>Cache hit rates under 100,000 prefixes</td><td>Simulation of the lookup, not a GPU counter</td></tr>
+            <tr><td>Prefix reuse probe</td><td>Measured, and the result is null</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Simulated rows are labelled in the section that shows them. They exist to make a mechanism
+        visible, not to stand in for a run.</p>
+    </section>
+
+    <section class="section technical" id="budget" aria-labelledby="budget-title">
+      <div class="section-heading">
+        <h2 id="budget-title">Budget KV memory before raising concurrency</h2>
+        <p>The card is fixed. Sequences are a division.</p>
+      </div>
+      <p><strong>Every retained token costs bytes twice, once for its key and once for its
+        value.</strong> The count is fixed per layer, per head, per token, so concurrency is
+        available memory divided by that product. Raise the context and you divide by a larger
+        number.</p>
+      <figure class="formula">
+        <div class="equations">
+          <math display="block">
+            <mrow>
+              <mtext>KV bytes</mtext><mo>=</mo><mn>2</mn><mo>&#215;</mo><mtext>layers</mtext>
+              <mo>&#215;</mo><mtext>kv heads</mtext><mo>&#215;</mo><mtext>head dim</mtext>
+              <mo>&#215;</mo><mtext>tokens</mtext><mo>&#215;</mo><mtext>dtype bytes</mtext>
+            </mrow>
+          </math>
+        </div>
+        <figcaption>Two tensors per layer, one key one value, every token.</figcaption>
+      </figure>
+
+      <h3>The model on this card is not a plain transformer</h3>
+      <p>Gemma 4 E2B has 35 layers, and only 15 of them keep their own KV: the last 20 share the
+        state of earlier layers. Of those 15, twelve use sliding attention with a 512-token window
+        and three are full attention. Every layer has a single key/value head with a head dimension
+        of 256.</p>
+      <p>So a 4k-token sequence retains 12 windows of 512 tokens plus 3 full contexts, not 35 full
+        contexts. The arithmetic below runs on the real configuration, including the block padding
+        an engine actually allocates.</p>
+
+      <div class="lab">
+        <div class="lab-body">
+          <label class="lab-field">Card memory (GiB)
+            <input id="kb-card" type="number" min="1" max="192" step="1" value="24">
+          </label>
+          <label class="lab-field">Weights and overhead (GiB)
+            <input id="kb-reserve" type="number" min="0" max="191" step="1" value="12">
+          </label>
+          <label class="lab-field"><span>Context tokens <output id="kb-context-out"></output></span>
+            <input id="kb-context" type="range" min="512" max="32768" step="512" value="4096">
+          </label>
+          <label class="lab-field">KV dtype
+            <select id="kb-dtype">
+              <option value="2" selected>BF16 (2 bytes)</option>
+              <option value="1">FP8 (1 byte)</option>
+              <option value="4">FP32 (4 bytes)</option>
+            </select>
+          </label>
+          <label class="lab-field">Tokens per block
+            <select id="kb-block">
+              <option value="16" selected>16</option>
+              <option value="32">32</option>
+              <option value="64">64</option>
+            </select>
+          </label>
+        </div>
+        <div class="lab-out">
+          <div><b>KV per sequence</b><span id="kb-per">18.0 MiB</span></div>
+          <div><b>Concurrent sequences</b><span id="kb-seqs">682</span></div>
+          <div><b>Allocated blocks per sequence</b><span id="kb-blocks">256</span></div>
+          <div><b>If every layer kept all 8 heads</b><span id="kb-naive">1.09 GiB</span></div>
+        </div>
+        <p class="lab-verdict" id="kb-verdict" role="status">12 GiB free buys 682 sequences at 4k tokens, because most of the model never sees the whole context.</p>
+        <p class="lab-caption">Estimate only. It excludes allocator overhead, temporary tensors, and the prefill activations that spike before the cache settles.</p>
+      </div>
+
+      <p><strong>The naive estimate is the one to keep in your head.</strong> If every layer kept
+        8 heads over the full context, 4k tokens would cost 1,120 MiB per sequence and this card
+        would hold about 11 of them. The measured budget is 18 MiB, so the difference between a
+        model that fits twenty sequences and one that fits a thousand is an architecture decision,
+        not a tuning parameter.</p>
+    </section>
+
+    <section class="section technical" id="queue" aria-labelledby="queue-title">
+      <div class="section-heading">
+        <h2 id="queue-title">When bulk prefill stalls an interactive answer</h2>
+        <p>Four policies, one arrival trace, 8 seconds of traffic.</p>
+      </div>
+      <p><strong>Strict priority and a reserved slot reach the same goodput for different
+        reasons.</strong> Priority preempts bulk work and starves it; a reserved slot keeps the
+        admitted bulk requests running and protects only new arrivals. The bulk column is what
+        tells them apart.</p>
+      <div class="table-wrap wide-table">
+        <table>
+          <caption>Scheduling policies on the same simulated arrival trace</caption>
+          <thead><tr><th scope="col">Policy</th><th scope="col">In-SLO requests/min</th><th scope="col">p95 TTFT (ms)</th><th scope="col">Bulk tokens/s</th></tr></thead>
+          <tbody id="policies"></tbody>
+        </table>
+      </div>
+      <p><label class="lab-field">Replay policy
+        <select id="policy">
+          <option value="fifo">FIFO</option>
+          <option value="priority">Strict priority</option>
+          <option value="reserved" selected>Reserved slot</option>
+          <option value="chunked">Chunked prefill with priority</option>
+        </select>
+      </label></p>
+      <div class="lab">
+        <div class="bars" id="timeline" aria-hidden="true"></div>
+        <div class="legend"><span>Within 1 s to first token</span><span class="late">Missed 1 s</span></div>
+        <p class="lab-verdict" id="timeline-caption"></p>
+        <p class="lab-caption">Each bar is one interactive request, ordered by arrival. Height is time to first token against a 1 s target. Bulk traffic is not drawn: its cost appears in the table, not the picture.</p>
+      </div>
+      <details>
+        <summary>Why chunked prefill wins the tail and loses the bulk job</summary>
+        <p>Splitting a long prefill into 12 ms chunks lets an interactive decode step run between
+          them, which is why its p95 falls to 198 ms. The bulk job pays for the same interleaving in
+          finished work: 16.6 tokens/s against 112 tokens/s under plain FIFO. Neither number is
+          wrong. The policy is a decision about which workload you are willing to slow down.</p>
+      </details>
+      <p class="chips-note">Assumptions: 4 slots, 48 ms interactive prefill, 120 ms bulk prefill, 12 ms chunk, 100,000 distinct bulk prefixes, 8 s horizon.</p>
+    </section>
+
+    <section class="section technical" id="cache" aria-labelledby="cache-title">
+      <div class="section-heading">
+        <h2 id="cache-title">When prefix reuse saves prefill work</h2>
+        <p>A cache is a budget, and eviction policy decides who keeps a place.</p>
+      </div>
+      <p><strong>Hit rate under pressure is an eviction question, not a matching
+        question.</strong> A thousand bulk prefixes flowing through a small cache will evict the one
+        block every interactive request needs, unless that block is pinned or the policy protects
+        recency properly.</p>
+      <div class="lab">
+        <div class="lab-body">
+          <label class="lab-field"><span>Cache capacity (blocks) <output id="cache-cap-out"></output></span>
+            <input id="cache-cap" type="range" min="16" max="512" step="16" value="128">
+          </label>
+          <label class="lab-field">Eviction policy
+            <select id="cache-policy">
+              <option value="lru" selected>Least recently used</option>
+              <option value="fifo">Insertion order (FIFO)</option>
+            </select>
+          </label>
+          <label class="lab-field"><span><input type="checkbox" id="cache-pin" checked> Pin the shared preamble block</span></label>
+          <label class="lab-field"><span><input type="checkbox" id="cache-mutate"> Change an early token</span></label>
+        </div>
+        <div class="lab-out">
+          <div><b>Probe hits</b><span id="cache-hits">390 / 390</span></div>
+          <div><b>Evictions</b><span id="cache-evictions">99,873</span></div>
+        </div>
+        <p class="lab-verdict" id="cache-verdict" role="status">Every probe hits, because the preamble block is pinned and the bulk prefixes cannot take its place.</p>
+        <p class="lab-caption">Simulation of the lookup over 390 probes with 100,000 distinct bulk prefixes. The GPU counters from the engine runs are separate evidence.</p>
+      </div>
+
+      <h3>The prefix hash is a security boundary</h3>
+      <p>An engine cannot match a prompt by its text on every request. It hashes each block, and the
+        hash of a block includes the hash of its parent, the token ids in the block, and any extras
+        the model needs. Two requests share a cached block only if every parent hash matches, which
+        is why changing one early token makes the whole chain cold.</p>
+      <p><strong>If that hash is not keyed per tenant, one customer can probe another customer's
+        cache.</strong> Submitting a guessed prefix and reading the timing tells you whether someone
+        else already asked it. Serving stacks expose a per-request salt for this reason, and turning
+        it on is a correctness requirement, not a hardening step. Reusing a block across tenants
+        also reuses whatever the block decoded to.</p>
+      <p class="chips-note">The tenant-isolation test is designed and not yet run. It is listed in the roadmap rather than claimed here.</p>
+    </section>
+
+    <section class="section technical" id="engines" aria-labelledby="engines-title">
+      <div class="section-heading">
+        <h2 id="engines-title">vLLM and SGLang on the same eight prompts</h2>
+        <p>Same client, same rendered prompts, same scorer, one window per configuration.</p>
+      </div>
+      <p><strong>The correctness column is identical and the latency column is not.</strong> Eight of
+        eight responses carry the same text within each engine pair and no score flips, so the
+        difference below is scheduling, not decoding quality.</p>
+      <div class="table-wrap wide-table">
+        <table>
+          <caption>RTX 3090, 768 new tokens, greedy decoding, TRITON_ATTN on both engines</caption>
+          <thead><tr><th scope="col">Run</th><th scope="col">Strict</th><th scope="col">TTFT p50</th><th scope="col">TTFT p95</th><th scope="col">TPOT p50</th><th scope="col">In-SLO /min</th><th scope="col">Bulk tok/s</th></tr></thead>
+          <tbody id="engine-rows"></tbody>
+        </table>
+      </div>
+      <p>The mixed column adds four bulk workers to the same eight interactive arrivals. vLLM holds
+        its goodput and keeps 93.6 bulk tokens per second. SGLang loses every interactive request to
+        the 1 s first-token target while still finishing bulk work, which is the shape of a queue
+        that has no fairness mechanism between the two classes at this configuration.</p>
+      <details>
+        <summary>Read that table with its sample size</summary>
+        <p>Eight prompts is one small window. At that size p95 is the slowest of eight observations,
+          not an estimate of a tail. Every configuration was run once; the harness now accepts a
+          repeat count and records the spread, but the evidence published here is single-window.
+          The comparison is directional. It is enough to say the two engines behave differently
+          under mixed load and to say where to look next, and it is not enough to rank them.</p>
+      </details>
+      <p>Backends and flags, because a number without them is not reproducible:
+        vLLM <code>0.34.0</code> with <code>--enforce-eager --enable-prefix-caching
+        --attention-backend TRITON_ATTN</code>; SGLang <code>1.0.0</code> with
+        <code>--disable-decode-cuda-graph --disable-prefill-cuda-graph --attention-backend triton
+        --sampling-backend pytorch</code>. Turing has no FlashAttention, so both fall back to Triton
+        kernels.</p>
+      <p id="engine-comparisons" class="chips-note"></p>
+      <p><a class="button ghost" href="workbook.md">Open the experiment workbook</a></p>
+    </section>
+
+    <section class="section technical" id="prefix" aria-labelledby="prefix-title">
+      <div class="section-heading">
+        <h2 id="prefix-title">A null result worth publishing</h2>
+        <p>The prompt was cached. The latency did not move.</p>
+      </div>
+      <p><strong>Reusing a prefix in eager Transformers saves nothing, because there is nothing to
+        reuse.</strong> The probe sent the same prompt three ways and timed the first token.</p>
+      <div class="table-wrap">
+        <table>
+          <caption>Serial baseline, four prompts, 32 new tokens each</caption>
+          <thead><tr><th scope="col">Condition</th><th scope="col">TTFT p50</th><th scope="col">Identical output tokens</th></tr></thead>
+          <tbody>
+            <tr><td>Cold prefix</td><td>56.3 ms</td><td>Yes</td></tr>
+            <tr><td>Warm prefix, repeated call</td><td>57.8 ms</td><td>Yes</td></tr>
+            <tr><td>Mutated early token</td><td>53.2 ms</td><td>Yes</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Warm is not faster than cold. The mutated prompt is fastest, which is noise at four
+        observations, not a mechanism. <code>transformers</code> with an eager attention
+        implementation recomputes the whole key/value state on every call, so a repeated prompt is
+        the same work as a new one.</p>
+      <p><strong>So the prefix saving belongs to the engine, not to the prompt.</strong> Paged
+        attention with a block table can keep those blocks resident and skip their prefill; an eager
+        model cannot. Publishing the null result is what stops the same probe from being rerun
+        against a stack where it cannot work.</p>
+      <p class="chips-note">That run also asked for 32 new tokens, far short of the length a full
+        arithmetic trace needs, so nothing in it could parse as a complete answer. It measures
+        timing only, and the strict score of 0 of 4 is a property of the budget, not of the
+        model.</p>
+    </section>
+
+    <section class="section technical" id="scoring" aria-labelledby="scoring-title">
+      <div class="section-heading">
+        <h2 id="scoring-title">Inspect an answer against the strict scorer</h2>
+        <p>The serving change is only interesting if the answer survives it.</p>
+      </div>
+      <p>A faster server that returns a different value is a regression with a better dashboard.
+        Pick a measured baseline case and read what the model produced, what the solver stored, and
+        what the scorer decided.</p>
+      <div class="lab">
+        <div class="lab-body">
+          <label class="lab-field">Benchmark case
+            <select id="case-select"></select>
+          </label>
+          <label class="lab-field">Show
+            <select id="case-view">
+              <option value="completion" selected>Full completion</option>
+              <option value="reasoning">Reasoning channel only</option>
+              <option value="answer">Parsed answer</option>
+            </select>
+          </label>
+        </div>
+        <p class="lab-verdict" id="case-verdict" role="status"></p>
+        <p class="lab-caption" id="case-question"></p>
+        <pre id="case-output" tabindex="0"></pre>
+      </div>
+      <p class="chips-note">Baseline: 32 of 40 in the requested format, TTFT p50 55.4 ms, TPOT
+        p50 47.8 ms, 20.6 tokens/s, peak VRAM 10.26 GiB allocated. Exact decimal equality,
+        half-up rounding, and a format contract checked before the value is compared.</p>
+    </section>
+
+    <section class="section technical" id="jobs" aria-labelledby="jobs-title">
+      <div class="section-heading">
+        <h2 id="jobs-title">How this maps to inference roles</h2>
+        <p>What I would point at, per posting, as of December 2026.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>Evidence to discuss, by the work a posting describes</caption>
+          <thead><tr><th scope="col">Work described</th><th scope="col">What this lab lets me show</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Prefill/decode disaggregation, chunked prefill, KV management</th><td>Computing the KV budget from a real hybrid configuration, then showing chunked prefill moving p95 from 479 ms to 198 ms at the cost of bulk throughput.</td></tr>
+            <tr><th scope="row">Benchmarking with stated batch sizes, sequence lengths and hardware</th><td>Prompts, flags, engine versions and a data hash recorded per run; a null result published instead of a plausible story.</td></tr>
+            <tr><th scope="row">Tokens per GPU-hour with a quality gate</th><td>Goodput and bulk throughput reported beside a strict score, so the cheap configuration is not silently the wrong one.</td></tr>
+            <tr><th scope="row">Prefix caching and tenant isolation</th><td>Cache simulation with pinning and eviction, plus the salt requirement stated as unrun work rather than assumed.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section technical" id="rebuild" aria-labelledby="rebuild-title">
+      <div class="section-heading">
+        <h2 id="rebuild-title">Reproduce it</h2>
+        <p>One 3090, one model, two engines, and the numbers above.</p>
+      </div>
+      <pre><code>git clone https://github.com/kirankunapuli/llm-serve-fast
+cd llm-serve-fast
+python3 serve_bench.py --help          # interactive load, streaming TTFT and TPOT
+python3 simulate.py --out simulation.json
+python3 kv_budget.py spaces/serve-fast/model-config.json --context 4096 --reserved-gib 12
+python3 -m unittest -v                 # scheduler, cache and budget invariants</code></pre>
+      <p>Stack recorded with the evidence: torch <code>2.14.1+cu130</code>, transformers
+        <code>5.17.0</code>, CUDA <code>13.0</code>, driver <code>621.40</code>, RTX 3090. Test data
+        sha256 <code>54c082df</code>…, scorer commit <code>7d9a86f</code>.</p>
+      <div class="cta">
+        <a class="button" href="https://github.com/kirankunapuli/llm-serve-fast">Source</a>
+        <a class="button ghost" href="simulation.json">Simulation data</a>
+        <a class="button ghost" href="model-config.json">KV model config</a>
+        <a class="button ghost" href="https://huggingface.co/spaces/kirankunapuli/reasoning-slm-lab">The model being served</a>
+      </div>
+      <p class="chips-note" style="margin-top:1.2rem">All workloads, prompts and customer scenarios on
+        this page are synthetic and generated for the experiment.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer wrap">
+    <p>Serve Fast · Kiran Kunapuli · measurements from one RTX 3090, December 2026</p>
+    <p><a href="#main">Back to top</a></p>
+  </footer>
+  <a class="totop" href="#main">Top</a>
 </body>
 </html>
